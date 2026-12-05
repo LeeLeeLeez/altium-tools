@@ -54,6 +54,8 @@ DEFAULTS: dict = {
     "swap_b": "",
     "ow_a": "",
     "ow_b": "",
+    # 原副边 NetClass 的 JSON 文件夹
+    "netclass_dir": "",
     # 工程快照
     "snap_root": "",
     "snap_roots": [],

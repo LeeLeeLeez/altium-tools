@@ -29,8 +29,10 @@
   "snapRoots": [
     "E:\\project\\800-6\\PCB_prj\\A4_prj"
   ],
-  "snapLastDst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261120\\2026_1120_092056",
-  "snap_last_dst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261122\\2026_1122_120724",
+  "snapLastDst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261204\\2026_1204_135331",
+  "snap_last_dst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261205\\2026_1205_162618",
   "ow_a": "top",
-  "ow_b": "L1_B"
+  "ow_b": "L1_B",
+  "netclass_dir": "E:\\AI_workspace\\clearance_check\\json",
+  "mh_force": false
 }

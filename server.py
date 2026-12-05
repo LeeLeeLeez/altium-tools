@@ -42,9 +42,17 @@ from api import (                    # noqa: E402
     swap_service,
     coreslot_service,
     pourcut_service,
+    slit_service,
+    dedup_service,
     winding_service,
+    winding_convert_service,
     schport_service,
     schwire_service,
+    layout_service,
+    qc_swap_service,
+    netclass_service,
+    sym_pour_service,
+    pour_avoid_service,
 )
 
 DEFAULT_PORT = 8765
@@ -103,12 +111,237 @@ def _h_coreslot_delete(h, q, body):
     return coreslot_service.delete((body or {}).get("ids") or [])
 
 
+def _h_coreslot_delete_overlay(h, q, body):
+    return coreslot_service.delete_overlay((body or {}).get("ids") or [])
+
+
 def _h_pourcut_scan(h, q, body):
     return pourcut_service.scan()
 
 
 def _h_pourcut_apply(h, q, body):
     return pourcut_service.apply()
+
+
+def _h_slit_scan(h, q, body):
+    return slit_service.scan()
+
+
+def _h_dedup_scan(h, q, body):
+    return dedup_service.scan()
+
+
+def _h_wc_read_bounds(h, q, body):
+    return winding_convert_service.read_selected_bounds()
+
+
+def _h_wc_preview_trim(h, q, body):
+    body = body or {}
+    return winding_convert_service.preview_trim(
+        body.get("left"),
+        body.get("right"),
+        body.get("bottom"),
+        body.get("top"),
+        str(body.get("mode") or "strict"),
+        float(body.get("tolerance_mil") if body.get("tolerance_mil") is not None else 0.5),
+    )
+
+
+def _h_wc_apply_trim(h, q, body):
+    body = body or {}
+    return winding_convert_service.apply_trim(
+        body.get("left"),
+        body.get("right"),
+        body.get("bottom"),
+        body.get("top"),
+        str(body.get("mode") or "strict"),
+        float(body.get("tolerance_mil") if body.get("tolerance_mil") is not None else 0.5),
+        bool(body.get("resize_board", True)),
+        bool(body.get("delete_outside", True)),
+        bool(body.get("delete_ref_lines", False)),
+        body.get("ref_lines") or None,
+    )
+
+
+def _h_wc_step2_read(h, q, body):
+    return winding_convert_service.step2_read_template()
+
+
+def _h_wc_step2_apply(h, q, body):
+    body = body or {}
+    return winding_convert_service.step2_apply(
+        str(body.get("token") or ""),
+        bool(body.get("repour", True)),
+    )
+
+
+def _h_wc_step2_clear(h, q, body):
+    return winding_convert_service.step2_clear()
+
+
+def _h_wc_step3_scan(h, q, body):
+    body = body or {}
+    return winding_convert_service.step3_scan(str(body.get("target_net") or "Vout_6V"))
+
+
+def _h_wc_step3_apply(h, q, body):
+    body = body or {}
+    return winding_convert_service.step3_apply(
+        str(body.get("target_net") or "Vout_6V"),
+        bool(body.get("delete_components", True)),
+        bool(body.get("assign_net", True)),
+        bool(body.get("repour", True)),
+    )
+
+
+def _h_wc_step4_scan(h, q, body):
+    body = body or {}
+    return winding_convert_service.step4_scan(
+        str(body.get("jp_pattern") or winding_convert_service.DEFAULT_JP_PATTERN),
+        str(body.get("target_net") or "Vout_6V"),
+        str(body.get("delete_net") or "SGND"),
+    )
+
+
+def _h_wc_step4_apply(h, q, body):
+    body = body or {}
+    return winding_convert_service.step4_apply(
+        str(body.get("jp_pattern") or winding_convert_service.DEFAULT_JP_PATTERN),
+        str(body.get("target_net") or "Vout_6V"),
+        str(body.get("delete_net") or "SGND"),
+        bool(body.get("reassign_jp", True)),
+        bool(body.get("delete_sgnd", True)),
+        bool(body.get("repour_target", True)),
+    )
+
+
+def _h_wc_step5_scan(h, q, body):
+    body = body or {}
+    return winding_convert_service.step5_scan(body.get("keep_nets"))
+
+
+def _h_wc_step5_apply(h, q, body):
+    body = body or {}
+    return winding_convert_service.step5_apply(
+        body.get("keep_nets"),
+        bool(body.get("force", True)),
+    )
+
+
+def _h_wc_step6_read_via(h, q, body):
+    body = body or {}
+    return winding_convert_service.step6_read_selected_via(
+        str(body.get("silk_layer") or "TopOverlay"),
+        str(body.get("anchor") or "slot_bl"),
+    )
+
+
+def _h_wc_step6_scan(h, q, body):
+    body = body or {}
+    return winding_convert_service.step6_scan(
+        str(body.get("silk_layer") or "TopOverlay"),
+        str(body.get("net") or "SGND"),
+        float(body.get("size_mil") if body.get("size_mil") is not None else winding_convert_service.DEFAULT_S6_SIZE_MIL),
+        float(body.get("hole_size_mil") if body.get("hole_size_mil") is not None else winding_convert_service.DEFAULT_S6_HOLE_MIL),
+        str(body.get("low_layer") or winding_convert_service.DEFAULT_S6_LOW_LAYER),
+        str(body.get("high_layer") or winding_convert_service.DEFAULT_S6_HIGH_LAYER),
+        str(body.get("anchor") or "slot_bl"),
+        float(body.get("dx_mil") if body.get("dx_mil") is not None else winding_convert_service.DEFAULT_S6_SLOT_DX_MIL),
+        float(body.get("dy_mil") if body.get("dy_mil") is not None else winding_convert_service.DEFAULT_S6_SLOT_DY_MIL),
+    )
+
+
+def _h_wc_step6_apply(h, q, body):
+    body = body or {}
+    return winding_convert_service.step6_apply(
+        str(body.get("silk_layer") or "TopOverlay"),
+        str(body.get("net") or "SGND"),
+        float(body.get("size_mil") if body.get("size_mil") is not None else winding_convert_service.DEFAULT_S6_SIZE_MIL),
+        float(body.get("hole_size_mil") if body.get("hole_size_mil") is not None else winding_convert_service.DEFAULT_S6_HOLE_MIL),
+        str(body.get("low_layer") or winding_convert_service.DEFAULT_S6_LOW_LAYER),
+        str(body.get("high_layer") or winding_convert_service.DEFAULT_S6_HIGH_LAYER),
+        str(body.get("anchor") or "slot_bl"),
+        float(body.get("dx_mil") if body.get("dx_mil") is not None else winding_convert_service.DEFAULT_S6_SLOT_DX_MIL),
+        float(body.get("dy_mil") if body.get("dy_mil") is not None else winding_convert_service.DEFAULT_S6_SLOT_DY_MIL),
+    )
+
+
+def _h_wc_step6_delete(h, q, body):
+    body = body or {}
+    return winding_convert_service.step6_delete_existing(
+        str(body.get("silk_layer") or "TopOverlay"),
+        str(body.get("net") or "SGND"),
+        float(body.get("size_mil") if body.get("size_mil") is not None else winding_convert_service.DEFAULT_S6_SIZE_MIL),
+        float(body.get("hole_size_mil") if body.get("hole_size_mil") is not None else winding_convert_service.DEFAULT_S6_HOLE_MIL),
+        str(body.get("low_layer") or winding_convert_service.DEFAULT_S6_LOW_LAYER),
+        str(body.get("high_layer") or winding_convert_service.DEFAULT_S6_HIGH_LAYER),
+        str(body.get("anchor") or "slot_bl"),
+        float(body.get("dx_mil") if body.get("dx_mil") is not None else winding_convert_service.DEFAULT_S6_SLOT_DX_MIL),
+        float(body.get("dy_mil") if body.get("dy_mil") is not None else winding_convert_service.DEFAULT_S6_SLOT_DY_MIL),
+    )
+
+
+def _h_wc_step7_scan(h, q, body):
+    body = body or {}
+    return winding_convert_service.step7_scan(
+        body.get("pair1_layers"),
+        body.get("pair2_layers"),
+        str(body.get("net_top") or "SWA"),
+        str(body.get("net_bot") or "SWB"),
+        float(body.get("size_mil") if body.get("size_mil") is not None else winding_convert_service.DEFAULT_S7_SIZE_MIL),
+        float(body.get("hole_size_mil") if body.get("hole_size_mil") is not None else winding_convert_service.DEFAULT_S7_HOLE_MIL),
+        str(body.get("low_layer") or winding_convert_service.DEFAULT_S7_LOW_LAYER),
+        str(body.get("high_layer") or winding_convert_service.DEFAULT_S7_HIGH_LAYER),
+        float(body.get("x_offset_mil") if body.get("x_offset_mil") is not None else winding_convert_service.DEFAULT_S7_X_OFFSET_MIL),
+        float(body.get("via_pitch_mil") if body.get("via_pitch_mil") is not None else winding_convert_service.DEFAULT_S7_PITCH_MIL),
+        float(body.get("clearance_mil") if body.get("clearance_mil") is not None else winding_convert_service.DEFAULT_S7_CLEARANCE_MIL),
+        float(body.get("chamfer_mil") if body.get("chamfer_mil") is not None else winding_convert_service.DEFAULT_S7_CHAMFER_MIL),
+    )
+
+
+def _h_wc_step7_apply(h, q, body):
+    body = body or {}
+    return winding_convert_service.step7_apply(
+        body.get("pair1_layers"),
+        body.get("pair2_layers"),
+        str(body.get("net_top") or "SWA"),
+        str(body.get("net_bot") or "SWB"),
+        float(body.get("size_mil") if body.get("size_mil") is not None else winding_convert_service.DEFAULT_S7_SIZE_MIL),
+        float(body.get("hole_size_mil") if body.get("hole_size_mil") is not None else winding_convert_service.DEFAULT_S7_HOLE_MIL),
+        str(body.get("low_layer") or winding_convert_service.DEFAULT_S7_LOW_LAYER),
+        str(body.get("high_layer") or winding_convert_service.DEFAULT_S7_HIGH_LAYER),
+        float(body.get("x_offset_mil") if body.get("x_offset_mil") is not None else winding_convert_service.DEFAULT_S7_X_OFFSET_MIL),
+        float(body.get("via_pitch_mil") if body.get("via_pitch_mil") is not None else winding_convert_service.DEFAULT_S7_PITCH_MIL),
+        float(body.get("clearance_mil") if body.get("clearance_mil") is not None else winding_convert_service.DEFAULT_S7_CLEARANCE_MIL),
+        float(body.get("chamfer_mil") if body.get("chamfer_mil") is not None else winding_convert_service.DEFAULT_S7_CHAMFER_MIL),
+        bool(body.get("repour", True)),
+    )
+
+
+def _h_wc_step7_reset(h, q, body):
+    body = body or {}
+    return winding_convert_service.step7_reset(
+        body.get("pair1_layers"),
+        body.get("pair2_layers"),
+        str(body.get("net_top") or "SWA"),
+        str(body.get("net_bot") or "SWB"),
+        bool(body.get("repour", True)),
+    )
+
+
+def _h_dedup_apply(h, q, body):
+    body = body or {}
+    return dedup_service.apply(str(body.get("token") or ""),
+                               body.get("types") or None)
+
+
+def _h_slit_apply(h, q, body):
+    body = body or {}
+    return slit_service.apply(
+        body.get("x_mm"),
+        body.get("width_mm"),
+        bool(body.get("repour")),
+    )
 
 
 def _h_schwire_scan(h, q, body):
@@ -129,17 +362,134 @@ def _h_schport_sync(h, q, body):
 
 
 def _h_winding_scan(h, q, body):
-    return winding_service.scan(bool((body or {}).get("include_vias")))
+    body = body or {}
+    return winding_service.scan(
+        bool(body.get("include_vias")),
+        bool(body.get("exclude_p_layers")),
+        bool(body.get("boundary_only")),
+    )
 
 
 def _h_winding_apply(h, q, body):
     return winding_service.apply((body or {}).get("token") or "")
 
 
+def _h_winding_pri_scan(h, q, body):
+    return winding_service.pri_scan()
+
+
+def _h_winding_pri_apply(h, q, body):
+    return winding_service.pri_apply(str((body or {}).get("token") or ""))
+
+
+def _h_winding_pri_target_scan(h, q, body):
+    return winding_service.pri_target_scan()
+
+
+def _h_winding_pri_target_delete(h, q, body):
+    body = body or {}
+    return winding_service.pri_target_delete(
+        body.get("layers") or [], str(body.get("token") or ""))
+
+
 def _h_winding_mirror(h, q, body):
     return winding_service.mirror_copy(
         (body or {}).get("token") or "",
         bool((body or {}).get("exclude_top_bot")))
+
+
+def _h_sym_pour_adjust(h, q, body):
+    return sym_pour_service.adjust(str((body or {}).get("base") or "left"))
+
+
+def _h_pour_avoid_read(h, q, body):
+    return pour_avoid_service.read_selected()
+
+
+def _h_pour_avoid_calculate(h, q, body):
+    b = body or {}
+    return pour_avoid_service.calculate(
+        token=str(b.get("token") or ""),
+        edge=str(b.get("edge") or "top"),
+        shape=str(b.get("shape") or "chamfer45"),
+        margin_mil=float(b.get("margin_mil", 1.0)),
+        c_top_mil=float(b.get("c_top_mil", 5.0)),
+        c_bot_mil=float(b.get("c_bot_mil", 60.0)),
+        merge_gap_mil=float(b.get("merge_gap_mil", 15.0)),
+        include_corners=bool(b.get("include_corners", True)),
+    )
+
+
+def _h_pour_avoid_apply(h, q, body):
+    return pour_avoid_service.apply(str((body or {}).get("token") or ""))
+
+
+def _h_netclass_info(h, q, body):
+    return netclass_service.info((q.get("dir") or [""])[0])
+
+
+def _h_netclass_rebuild(h, q, body):
+    return netclass_service.rebuild(str((body or {}).get("dir") or ""))
+
+
+def _h_qcswap_jsons(h, q, body):
+    return qc_swap_service.list_jsons()
+
+
+def _h_qcswap_blocks(h, q, body):
+    return qc_swap_service.blocks((q.get("path") or [""])[0])
+
+
+def _h_qcswap_swap(h, q, body):
+    body = body or {}
+    return qc_swap_service.swap(
+        str(body.get("json_path") or ""),
+        str(body.get("source1") or ""),
+        str(body.get("source2") or ""),
+    )
+
+
+def _h_layout_get(h, q, body):
+    return layout_service.layout()
+
+
+def _h_layout_scan(h, q, body):
+    return layout_service.scan()
+
+
+def _h_layout_outline(h, q, body):
+    return layout_service.import_outline(str((body or {}).get("path") or ""))
+
+
+def _h_layout_export(h, q, body):
+    return layout_service.export_json()
+
+
+def _h_layout_export_file(h, q, body):
+    return layout_service.save_json(str((body or {}).get("dir") or ""))
+
+
+def _h_layout_import(h, q, body):
+    b = body or {}
+    return layout_service.import_layout_content(
+        payload=b.get("data"),
+        text=b.get("text"),
+        path=b.get("path"),
+        filename=str(b.get("filename") or ""),
+    )
+
+
+def _h_layout_diff_pcb(h, q, body):
+    return layout_service.diff_pcb()
+
+
+def _h_layout_apply_pcb(h, q, body):
+    b = body or {}
+    return layout_service.apply_to_pcb(
+        apply_components=bool(b.get("apply_components", True)),
+        apply_overlay=bool(b.get("apply_overlay", True)),
+        apply_mounts=bool(b.get("apply_mounts", True)),
+    )
 
 
 def _h_winding_read_axis(h, q, body):
@@ -150,8 +500,43 @@ def _h_winding_read_shift(h, q, body):
     return winding_service.read_shift()
 
 
+def _h_winding_read_shift_x(h, q, body):
+    return winding_service.read_shift_x()
+
+
+def _h_winding_gc_scan(h, q, body):
+    return winding_service.gc_scan()
+
+
+def _h_winding_gc_progress(h, q, body):
+    return winding_service.gc_progress()
+
+
+def _h_winding_gc_operate(h, q, body):
+    return winding_service.gc_operate(
+        (body or {}).get("token") or "",
+        (body or {}).get("include_types") or None,
+        (body or {}).get("via_nets"),
+    )
+
+
+def _h_winding_gc_target_scan(h, q, body):
+    return winding_service.gc_target_scan()
+
+
+def _h_winding_gc_target_delete(h, q, body):
+    return winding_service.gc_target_delete(
+        (body or {}).get("layers") or [],
+        (body or {}).get("token") or "",
+    )
+
+
 def _h_winding_operate(h, q, body):
-    return winding_service.operate((body or {}).get("token") or "")
+    return winding_service.operate(
+        (body or {}).get("token") or "",
+        (body or {}).get("via_profile") or "ga_d",
+        (body or {}).get("via_nets"),
+    )
 
 
 def _h_winding_translate(h, q, body):
@@ -349,20 +734,71 @@ ROUTES = {
     ("POST", "/api/coreslot/scan"): _h_coreslot_scan,
     ("POST", "/api/coreslot/create"): _h_coreslot_create,
     ("POST", "/api/coreslot/delete"): _h_coreslot_delete,
+    ("POST", "/api/coreslot/delete-overlay"): _h_coreslot_delete_overlay,
     ("POST", "/api/pourcut/scan"): _h_pourcut_scan,
     ("POST", "/api/pourcut/apply"): _h_pourcut_apply,
+    ("POST", "/api/pourcut/slits/scan"): _h_slit_scan,
+    ("POST", "/api/dedup/scan"): _h_dedup_scan,
+    ("POST", "/api/dedup/apply"): _h_dedup_apply,
+    ("POST", "/api/winding-convert/read-bounds"): _h_wc_read_bounds,
+    ("POST", "/api/winding-convert/preview-trim"): _h_wc_preview_trim,
+    ("POST", "/api/winding-convert/apply-trim"): _h_wc_apply_trim,
+    ("POST", "/api/winding-convert/step2/read-template"): _h_wc_step2_read,
+    ("POST", "/api/winding-convert/step2/apply"): _h_wc_step2_apply,
+    ("POST", "/api/winding-convert/step2/clear"): _h_wc_step2_clear,
+    ("POST", "/api/winding-convert/step3/scan"): _h_wc_step3_scan,
+    ("POST", "/api/winding-convert/step3/apply"): _h_wc_step3_apply,
+    ("POST", "/api/winding-convert/step4/scan"): _h_wc_step4_scan,
+    ("POST", "/api/winding-convert/step4/apply"): _h_wc_step4_apply,
+    ("POST", "/api/winding-convert/step5/scan"): _h_wc_step5_scan,
+    ("POST", "/api/winding-convert/step5/apply"): _h_wc_step5_apply,
+    ("POST", "/api/winding-convert/step6/read-via"): _h_wc_step6_read_via,
+    ("POST", "/api/winding-convert/step6/scan"): _h_wc_step6_scan,
+    ("POST", "/api/winding-convert/step6/apply"): _h_wc_step6_apply,
+    ("POST", "/api/winding-convert/step6/delete-existing"): _h_wc_step6_delete,
+    ("POST", "/api/winding-convert/step7/scan"): _h_wc_step7_scan,
+    ("POST", "/api/winding-convert/step7/apply"): _h_wc_step7_apply,
+    ("POST", "/api/winding-convert/step7/reset"): _h_wc_step7_reset,
+    ("POST", "/api/pourcut/slits/apply"): _h_slit_apply,
     ("POST", "/api/schwire/scan"): _h_schwire_scan,
     ("POST", "/api/schwire/apply"): _h_schwire_apply,
     ("POST", "/api/schport/scan"): _h_schport_scan,
     ("POST", "/api/schport/sync"): _h_schport_sync,
     ("POST", "/api/winding/scan"): _h_winding_scan,
     ("POST", "/api/winding/apply"): _h_winding_apply,
+    ("POST", "/api/winding/primary/scan"): _h_winding_pri_scan,
+    ("POST", "/api/winding/primary/apply"): _h_winding_pri_apply,
+    ("POST", "/api/winding/primary/target_scan"): _h_winding_pri_target_scan,
+    ("POST", "/api/winding/primary/target_delete"): _h_winding_pri_target_delete,
     ("POST", "/api/winding/mirror"): _h_winding_mirror,
     ("POST", "/api/winding/translate"): _h_winding_translate,
     ("POST", "/api/winding/read_axis"): _h_winding_read_axis,
     ("POST", "/api/winding/read_shift"): _h_winding_read_shift,
+    ("POST", "/api/winding/read_shift_x"): _h_winding_read_shift_x,
+    ("POST", "/api/winding/gc_scan"): _h_winding_gc_scan,
+    ("GET", "/api/winding/gc_progress"): _h_winding_gc_progress,
+    ("POST", "/api/winding/gc_operate"): _h_winding_gc_operate,
+    ("POST", "/api/winding/gc_target_scan"): _h_winding_gc_target_scan,
+    ("POST", "/api/winding/gc_target_delete"): _h_winding_gc_target_delete,
     ("POST", "/api/winding/operate"): _h_winding_operate,
     ("POST", "/api/winding/delete"): _h_winding_delete,
+    ("GET", "/api/layout"): _h_layout_get,
+    ("POST", "/api/layout/scan"): _h_layout_scan,
+    ("POST", "/api/layout/outline"): _h_layout_outline,
+    ("POST", "/api/sympour/adjust"): _h_sym_pour_adjust,
+    ("POST", "/api/sympour/avoid/read"): _h_pour_avoid_read,
+    ("POST", "/api/sympour/avoid/calculate"): _h_pour_avoid_calculate,
+    ("POST", "/api/sympour/avoid/apply"): _h_pour_avoid_apply,
+    ("GET", "/api/netclass/info"): _h_netclass_info,
+    ("POST", "/api/netclass/rebuild"): _h_netclass_rebuild,
+    ("GET", "/api/qcswap/jsons"): _h_qcswap_jsons,
+    ("GET", "/api/qcswap/blocks"): _h_qcswap_blocks,
+    ("POST", "/api/qcswap/swap"): _h_qcswap_swap,
+    ("GET", "/api/layout/export"): _h_layout_export,
+    ("POST", "/api/layout/export"): _h_layout_export_file,
+    ("POST", "/api/layout/import"): _h_layout_import,
+    ("POST", "/api/layout/diff-pcb"): _h_layout_diff_pcb,
+    ("POST", "/api/layout/apply-pcb"): _h_layout_apply_pcb,
     ("GET", "/api/pcb/stackup"): _h_pcb_stackup,
     ("GET", "/api/midpoint/meta"): _h_midpoint_meta,
     ("POST", "/api/midpoint/read"): _h_midpoint_read,

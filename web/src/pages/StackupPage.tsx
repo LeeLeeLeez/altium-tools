@@ -444,11 +444,11 @@ export default function StackupPage({ setStatus, setStatusError }: PageProps) {
                 </Field>
               </Grid>
 
-              <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                <Button variant="accent" onClick={onRebuild} loading={busy}>
+              <div className="action-bar">
+                <Button size="sm" variant="accent" onClick={onRebuild} loading={busy}>
                   重建叠层序列
                 </Button>
-                <Button variant="soft" onClick={onSyncCu} loading={busy}>
+                <Button size="sm" variant="soft" onClick={onSyncCu} loading={busy}>
                   按原副边同步铜厚
                 </Button>
               </div>
@@ -464,7 +464,7 @@ export default function StackupPage({ setStatus, setStatusError }: PageProps) {
               description={state?.confirmed.label}
               actions={
                 <Button
-                  variant="primary"
+                  variant="accent"
                   size="sm"
                   onClick={onConfirm}
                   loading={busy}
@@ -575,24 +575,24 @@ export default function StackupPage({ setStatus, setStatusError }: PageProps) {
               <Text variant="body" className="hint-text">
                 {state?.template.label ?? '未读入模板 —— 写出时将「从零生成」'}
               </Text>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                <Button variant="soft" onClick={onOpenTemplates}>
-                  读入 .stackup
-                </Button>
-                <Button variant="accent" onClick={onWrite} loading={busy}>
-                  写出 .stackup
-                </Button>
-              </div>
               <div className="stack-gap" />
               <Text variant="caption" tone="subtle" className="hint-text">
                 模板可选：读入 LSM 导出的 .stackup ⇒ 保留板子的材料/过孔跨度等设置；
                 流程：调设计 → 写出 → LSM 里 File → Load Stackup From File 导入。
               </Text>
+              <div className="action-bar">
+                <Button size="sm" variant="soft" onClick={onOpenTemplates}>
+                  读入 .stackup
+                </Button>
+                <Button size="sm" variant="accent" onClick={onWrite} loading={busy}>
+                  写出 .stackup
+                </Button>
+              </div>
             </CardBody>
           </Card>
 
           <Card>
-            <CardHeader title="日志" />
+            <CardHeader title="操作记录" description="叠层重建、确认与导出的逐条反馈" />
             <CardBody>
               <LogPanel lines={log} onClear={() => setLog([])} />
             </CardBody>
@@ -616,6 +616,7 @@ export default function StackupPage({ setStatus, setStatusError }: PageProps) {
           {tplFiles.map((f) => (
             <Button
               key={f.path}
+              size="sm"
               variant="soft"
               block
               onClick={() => onPickTemplate(f.path)}

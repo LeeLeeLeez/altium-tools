@@ -235,8 +235,12 @@ export default function SwapPage({ setStatus, setStatusError, active }: PageProp
               <Text variant="caption" tone="subtle">
                 中转层由脚本自动挑选（第一个空闲的 MidLayer）
               </Text>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              <div className="action-bar">
+                <Button size="sm" variant="soft" onClick={onReadBoard} loading={busy}>
+                  读取当前 PCB 叠层
+                </Button>
                 <Button
+                  size="sm"
                   variant="accent"
                   onClick={onGenerate}
                   loading={busy}
@@ -244,10 +248,7 @@ export default function SwapPage({ setStatus, setStatusError, active }: PageProp
                 >
                   生成交换脚本
                 </Button>
-                <Button variant="soft" onClick={onReadBoard} loading={busy}>
-                  读取当前 PCB 叠层
-                </Button>
-                <Button variant="ghost" onClick={onOpenDir}>
+                <Button size="sm" variant="ghost" onClick={onOpenDir}>
                   打开脚本目录
                 </Button>
               </div>
@@ -278,7 +279,7 @@ export default function SwapPage({ setStatus, setStatusError, active }: PageProp
 
         <div className="pg-col">
           <Card>
-            <CardHeader title="生成结果 / 预览" />
+            <CardHeader title="操作记录" description="叠层读取与脚本生成的逐条反馈" />
             <CardBody>
               <LogPanel lines={log} onClear={() => setLog([])} />
               {preview && (

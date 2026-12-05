@@ -28,7 +28,10 @@ __all__ = [
     "dialog_service",
     "coreslot_service",
     "pourcut_service",
+    "slit_service",
+    "dedup_service",
     "winding_service",
+    "winding_convert_service",
     "schport_service",
     "schwire_service",
 ]

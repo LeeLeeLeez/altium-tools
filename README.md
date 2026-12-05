@@ -20,12 +20,13 @@ hairline borders, no shadows, light/dark themes, and a single accent colour.
 | Project | **Project snapshot** | Scan date folders, preview a timestamped destination, copy the project |
 | Schematic | **Port parent/child sync** | Scan the hierarchy, select a child sheet, add or remove sheet entries in every parent sheet symbol |
 | Schematic | **Entry batch wiring** | Scan sheets, symbols and entries; batch-add or remove wires and matching net labels outside each symbol |
+| PCB | **Layout view** | Persistent HTML board outline (importable); scan refreshes components, free TopOverlay lines/arcs, mounting holes; B1-B5 busbar-frame and Copper2-11 busbar parts grouped as Copper Bar 1-5; QC blocks fixed at 20 devices per Group N Upper/Lower; G_A-G_D driver blocks named; JSON export/import; pan, zoom, layer/label filters |
 | PCB | **Midpoint short line** | Draw short lines at the midpoint of two vertical/horizontal tracks |
 | PCB | **Stackup design** | Calculate and generate stackups (layer table, MMF chart, results, `.stackup` output) |
 | PCB | **Layer swap** | Reorder or swap layer names using the confirmed stackup |
 | PCB | **Stackup overwrite** | Clear layer A, then copy layer B into A while keeping B |
 | PCB | **Core slot** | Find similar closed TopOverlay contours and add/remove board cutouts |
-| PCB | **Copper cutout** | Merge a selected polygon and Polygon Cutout into the pour outline |
+| PCB | **Copper cutout** | Merge boundary cutouts into the pour outline, or repour internal Polygon Cutouts |
 | PCB | **Winding matrix** | Select four boundaries, scan the winding range, copy layers, mirror/translate to the lower post, and delete copied layers |
 
 ## Requirements
@@ -136,6 +137,11 @@ altium_tools/
 | GET/PUT | `/api/config` | Read/merge/write configuration |
 | GET | `/api/bridge/status` | Altium bridge status |
 | POST | `/api/bridge/connect` | Connect or reconnect Altium |
+| GET | `/api/layout` | Cached board outline and component placement |
+| POST | `/api/layout/scan` | Scan the active PCB outline and components |
+| POST | `/api/layout/outline` | Import a board outline from an HTML SVG path |
+| GET/POST | /api/layout/export | Export versioned JSON (POST accepts a target folder) |
+| POST | `/api/layout/import` | Restore a layout from exported JSON |
 | GET | `/api/pcb/stackup` | Current PCB copper layers |
 | POST | `/api/coreslot/scan` `create` `delete` | Find contours and manage board cutouts |
 | POST | `/api/pourcut/scan` `apply` | Inspect and merge copper cutouts |

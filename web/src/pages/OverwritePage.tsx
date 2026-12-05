@@ -174,7 +174,7 @@ export default function OverwritePage({
       <div className="pg-grid pg-grid--2">
         <div className="pg-col">
           <Card>
-            <CardHeader title="① 选层（建议先读板子）" />
+            <CardHeader title="层选择" description="建议先读取当前 PCB 叠层，再选择源层与目标层" />
             <CardBody>
               <Text variant="caption" tone="subtle" className="hint-text">
                 {source}
@@ -214,8 +214,12 @@ export default function OverwritePage({
                   />
                 </Field>
               </Grid>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              <div className="action-bar">
+                <Button size="sm" variant="soft" onClick={onReadBoard} loading={busy}>
+                  读取当前 PCB 叠层
+                </Button>
                 <Button
+                  size="sm"
                   variant="accent"
                   onClick={onGenerate}
                   loading={busy}
@@ -223,10 +227,7 @@ export default function OverwritePage({
                 >
                   生成覆盖脚本
                 </Button>
-                <Button variant="soft" onClick={onReadBoard} loading={busy}>
-                  读取当前 PCB 叠层
-                </Button>
-                <Button variant="ghost" onClick={onOpenDir}>
+                <Button size="sm" variant="ghost" onClick={onOpenDir}>
                   打开脚本目录
                 </Button>
               </div>
@@ -234,7 +235,7 @@ export default function OverwritePage({
           </Card>
 
           <Card>
-            <CardHeader title="执行方式" />
+            <CardHeader title="执行方式（必须人工）" />
             <CardBody>
               <Text variant="caption" tone="subtle" className="hint-text">
                 生成的是一份 DelphiScript（文件名带时间戳）：到 AD 里 File → Run Script…
@@ -248,7 +249,7 @@ export default function OverwritePage({
 
         <div className="pg-col">
           <Card>
-            <CardHeader title="输出" />
+            <CardHeader title="操作记录" description="叠层读取与覆盖脚本生成的逐条反馈" />
             <CardBody>
               <LogPanel lines={log} onClear={() => setLog([])} />
               {preview && (

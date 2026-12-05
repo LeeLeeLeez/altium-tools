@@ -220,7 +220,7 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
       <div className="pg-grid pg-grid--2">
         <div className="pg-col">
           <Card>
-            <CardHeader title="① 快照库位置" />
+            <CardHeader title="快照库位置" description="选择或输入根目录后扫描已有快照" />
             <CardBody>
               <Field label="根目录">
                 <Input
@@ -229,26 +229,6 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
                   onChange={(v) => setRoot(v)}
                 />
               </Field>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                <Button variant="soft" onClick={openBrowse}>
-                  浏览…
-                </Button>
-                <Button variant="primary" onClick={onScan} loading={busy}>
-                  扫描
-                </Button>
-                {roots.length > 0 && (
-                  <Select
-                    size="sm"
-                    value=""
-                    placeholder="最近目录…"
-                    options={roots.map((r) => ({ value: r, label: r }))}
-                    onChange={(v) => {
-                      setRoot(v)
-                      saveConfig(v)
-                    }}
-                  />
-                )}
-              </div>
               {scan && (
                 <>
                   <div className="stack-gap" />
@@ -271,11 +251,31 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
                 存放各轮快照；只拷工程本体（.SchDoc/.PcbDoc/.BomDoc/.PrjPcb/.PrjPcbStructure 等），
                 History、__Previews、_copy_/_plain_/.bak_/zip 一律跳过。
               </Text>
+              <div className="action-bar">
+                <Button size="sm" variant="soft" onClick={openBrowse} disabled={busy}>
+                  浏览…
+                </Button>
+                <Button size="sm" variant="soft" onClick={onScan} loading={busy}>
+                  扫描
+                </Button>
+                {roots.length > 0 && (
+                  <Select
+                    size="sm"
+                    value=""
+                    placeholder="最近目录…"
+                    options={roots.map((r) => ({ value: r, label: r }))}
+                    onChange={(v) => {
+                      setRoot(v)
+                      saveConfig(v)
+                    }}
+                  />
+                )}
+              </div>
             </CardBody>
           </Card>
 
           <Card>
-            <CardHeader title="② 新建" />
+            <CardHeader title="新建快照" description="先预览待拷文件，再执行新建" />
             <CardBody>
               {plan ? (
                 <>
@@ -298,17 +298,18 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
                 </>
               ) : (
                 <Text variant="caption" tone="subtle">
-                  点「扫描」后这里会显示将要生成的目标与待拷文件数。
+                  点「扫描」或「预览（不落盘）」后，这里会显示目标路径与待拷文件数。
                 </Text>
               )}
-              <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                <Button variant="soft" onClick={onPreview} loading={busy}>
+              <div className="action-bar">
+                <Button size="sm" variant="soft" onClick={onPreview} loading={busy}>
                   预览（不落盘）
                 </Button>
-                <Button variant="accent" onClick={onCreate} loading={busy}>
+                <Button size="sm" variant="accent" onClick={onCreate} loading={busy}>
                   新建快照
                 </Button>
                 <Button
+                  size="sm"
                   variant="ghost"
                   onClick={() => onReveal(lastDst || scan?.source?.path || root)}
                   disabled={!lastDst && !scan?.source?.path}
@@ -322,7 +323,7 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
 
         <div className="pg-col">
           <Card>
-            <CardHeader title="输出" />
+            <CardHeader title="操作记录" description="扫描、预览与新建快照的逐条反馈" />
             <CardBody>
               <LogPanel lines={log} onClear={() => setLog([])} />
             </CardBody>
@@ -341,12 +342,12 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
           <Field label="路径">
             <Input value={browsePath} onChange={(v) => setBrowsePath(v)} />
           </Field>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button variant="primary" onClick={() => onBrowse(browsePath)}>
+          <div className="btn-row">
+            <Button size="sm" variant="soft" onClick={() => onBrowse(browsePath)}>
               打开
             </Button>
             {browse?.parent && (
-              <Button variant="ghost" onClick={() => onBrowse(browse.parent!)}>
+              <Button size="sm" variant="ghost" onClick={() => onBrowse(browse.parent!)}>
                 上级目录
               </Button>
             )}
@@ -355,6 +356,7 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
             {(browse?.dirs ?? []).map((d) => (
               <Button
                 key={d.path}
+                size="sm"
                 variant="ghost"
                 block
                 onClick={() => onBrowse(d.path)}
@@ -369,6 +371,7 @@ export default function SnapshotPage({ setStatus, setStatusError }: PageProps) {
             )}
           </div>
           <Button
+            size="sm"
             variant="accent"
             block
             onClick={() => {

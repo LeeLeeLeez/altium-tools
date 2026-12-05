@@ -9,9 +9,9 @@ import {
   Input,
   Page,
   PageHeader,
+  Segmented,
   Select,
   Switch,
-  Tabs,
   Text,
   toast,
 } from 'oink-ui'
@@ -27,32 +27,30 @@ interface PanelProps {
 }
 
 export default function MidpointPage(props: PageProps) {
-  const [tab, setTab] = useState('v')
+  const [tab, setTab] = useState<'v' | 'h'>('v')
   return (
     <Page size="full">
       <PageHeader
         title="画中点短线"
         description="选中两条同向的线 → 读取 → 在中点画一条短线。"
       />
-      <Tabs
-        label="方向"
-        value={tab}
-        onChange={(v) => setTab(v)}
-        items={[
-          {
-            value: 'v',
-            label: '画竖直短线',
-            content: <MidpointPanel orient="v" setStatus={props.setStatus}
-              setStatusError={props.setStatusError} />,
-          },
-          {
-            value: 'h',
-            label: '画水平短线',
-            content: <MidpointPanel orient="h" setStatus={props.setStatus}
-              setStatusError={props.setStatusError} />,
-          },
-        ]}
-      />
+      <div className="pg-col">
+        <Segmented
+          value={tab}
+          block
+          options={[
+            { value: 'v', label: '画竖直短线' },
+            { value: 'h', label: '画水平短线' },
+          ]}
+          onChange={(v) => setTab(v as 'v' | 'h')}
+        />
+        <MidpointPanel
+          key={tab}
+          orient={tab}
+          setStatus={props.setStatus}
+          setStatusError={props.setStatusError}
+        />
+      </div>
     </Page>
   )
 }
@@ -186,32 +184,33 @@ function MidpointPanel({ orient, setStatus, setStatusError }: PanelProps) {
   }))
 
   return (
-    <div className="pg-grid pg-grid--2" style={{ marginTop: 16 }}>
+    <div className="pg-grid pg-grid--2">
       <div className="pg-col">
         <Card>
-          <CardHeader title="当前选中对象" description={spec?.require} />
+          <CardHeader
+            title="当前选中对象"
+            description={spec?.require}
+            actions={
+              <Button size="sm" variant="soft" onClick={onRead} loading={busy}>
+                读取选中对象
+              </Button>
+            }
+          />
           <CardBody>
             {tracks.length ? (
-              <pre className="log ok-scroll" style={{ maxHeight: 220 }}>
+              <pre className="log ok-scroll" style={{ maxHeight: 200 }}>
                 {tracks.join('\n')}
               </pre>
             ) : (
               <Text variant="caption" tone="subtle">
-                （没有选中 track）
+                还没有读取结果。在 Altium 中选中两条同向线后，点右上角「读取选中对象」。
               </Text>
             )}
-            <div style={{ marginTop: 12 }}>
-              <Button variant="primary" onClick={onRead} loading={busy}>
-                读取选中对象
-              </Button>
-            </div>
           </CardBody>
         </Card>
-      </div>
 
-      <div className="pg-col">
         <Card>
-          <CardHeader title="参数" description={spec?.hint} />
+          <CardHeader title="参数设置" description={spec?.hint} />
           <CardBody>
             <Grid minItemWidth={148} gap={4}>
               <Field label={spec?.startLabel ?? '起点'}>
@@ -245,16 +244,18 @@ function MidpointPanel({ orient, setStatus, setStatusError }: PanelProps) {
                 <Switch checked={force} onChange={setForce} />
               </Field>
             </Grid>
-            <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
-              <Button variant="accent" onClick={onDraw} loading={busy}>
+            <div className="action-bar">
+              <Button size="sm" variant="accent" onClick={onDraw} loading={busy}>
                 {spec?.button ?? '画中点短线'}
               </Button>
             </div>
           </CardBody>
         </Card>
+      </div>
 
+      <div className="pg-col">
         <Card>
-          <CardHeader title="日志" />
+          <CardHeader title="操作记录" description="读取选中对象与画线的逐条反馈" />
           <CardBody>
             <LogPanel lines={log} onClear={() => setLog([])} />
           </CardBody>

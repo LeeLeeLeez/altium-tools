@@ -71,13 +71,22 @@ def _track_dict(t) -> dict:
     }
 
 
+def _tracks_from_selected(objs: list[dict]) -> list[ab.Track]:
+    out: list[ab.Track] = []
+    for o in objs:
+        if o.get("X1") in (None, "") or o.get("Y1") in (None, ""):
+            continue
+        out.append(ab._to_track(o))
+    return out
+
+
 def read(orient: str) -> dict:
-    """读取当前选中对象 + 算中点。"""
+    """读取当前选中对象 + 算中点（单次读取选中集，避免重复 IPC）。"""
     br = bridge_service.get_bridge()
     vertical = orient == "v"
-    doc = br.active_document()
-    tracks = br.selected_tracks()
+    doc = br.active_document(max_age=1.5)
     objs = br.selected_objects()
+    tracks = _tracks_from_selected(objs)
 
     lines = [f"活动文档：{doc.get('file_name') or '(无)'}",
              f"选中对象：{len(objs)} 个"]
@@ -127,7 +136,7 @@ def draw(orient: str, start: float, length: float, width: float,
     end = start + length
     out: list[str] = []
 
-    tracks = br.selected_tracks()
+    tracks = _tracks_from_selected(br.selected_objects())
     if vertical:
         mid = ab.midpoint_of_two_verticals(tracks)     # 校验在内部
         layer = (layer_override or "").strip() or tracks[0].layer
@@ -141,9 +150,13 @@ def draw(orient: str, start: float, length: float, width: float,
                        f"（勾选「允许重合」可强制落笔）。")
             return {"ok": True, "skipped": True, "lines": out,
                     "tracks": [_track_dict(t) for t in tracks]}
+        br.ensure_active_claimed()
         res = br.place_vline(mid, start, end, layer, width)
-        out.append(f"放置回执：placed={res.get('placed')} "
-                   f"failed={res.get('failed')}")
+        if isinstance(res, dict) and "placed" in res:
+            out.append(f"放置回执：placed={res.get('placed')} "
+                       f"failed={res.get('failed')}")
+        else:
+            out.append(f"放置回执：{res}")
         found, hits = br.verify_vline(mid, start, end, layer)
         axis_txt = f"X={ab.quantize_candidates(mid)}"
         ctr = (found.x1 - mid) if found else 0.0
@@ -160,9 +173,13 @@ def draw(orient: str, start: float, length: float, width: float,
                        f"（勾选「允许重合」可强制落笔）。")
             return {"ok": True, "skipped": True, "lines": out,
                     "tracks": [_track_dict(t) for t in tracks]}
+        br.ensure_active_claimed()
         res = br.place_hline(mid, start, end, layer, width)
-        out.append(f"放置回执：placed={res.get('placed')} "
-                   f"failed={res.get('failed')}")
+        if isinstance(res, dict) and "placed" in res:
+            out.append(f"放置回执：placed={res.get('placed')} "
+                       f"failed={res.get('failed')}")
+        else:
+            out.append(f"放置回执：{res}")
         found, hits = br.verify_hline(mid, start, end, layer)
         axis_txt = f"Y={ab.quantize_candidates(mid)}"
         ctr = (found.y1 - mid) if found else 0.0
