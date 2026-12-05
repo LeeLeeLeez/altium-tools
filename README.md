@@ -61,6 +61,7 @@ hairline borders, no shadows, light/dark themes, and a single accent colour.
 | 3 | **eda-agent 0.8.1+** | `git clone https://github.com/salitronic/eda-agent` → `cd eda-agent` → `python -m venv .venv` → `.venv\Scripts\pip install -e .` | `.venv\Scripts\python.exe -c "import eda_agent;print(eda_agent.__version__)"` |
 | 4 | **Altium 端脚本** | `.venv\Scripts\eda-agent.exe install-scripts` | 生成 `%USERPROFILE%\EDA Agent\scripts\Altium_API.PrjScr` |
 | 5 | **本工具安装包** | `AltiumTools_2.0.0_x64-setup.exe` | 双击能打开界面 |
+| 5.5 | *(可选)* **shapely** | `python -m pip install shapely` | 只有「铺铜挖空/切缝」需要；缺了不影响启动 |
 | 6 | **指定 eda-agent 目录** | 界面顶栏点 **「指定 eda-agent」**，选中第 3 步的仓库根目录；或命令行 `python doctor_eda_agent.py --set "D:\...\eda-agent"` | 顶栏徽标变绿 / `doctor_eda_agent.py` 显示 `ok: True`、版本 `0.8.3` |
 
 > **为什么不自动搜索**：一台机器上常有多份 eda-agent（本机就同时有 0.6.1 和 0.8.3），
@@ -94,6 +95,8 @@ python doctor_eda_agent.py --write-mcp
 | 指定后报「import eda_agent 失败」 | 选错了目录（不是 eda-agent 的 .venv） | 选 eda-agent 仓库根目录，或 `.venv\Scripts\python.exe` |
 | 指定后报「没找到 eda-agent 的 Python」 | 选的是上级目录 / 还没建 venv | 先 `python -m venv .venv` + `pip install -e .`，再选仓库根 |
 | 版本显示 < 0.8.1（提示 too_old） | 指向了旧的那份 | 换 0.8.1+ 的目录重新指定 |
+| 徽标「后端未启动」 | 系统没有 Python 3.12，或缺 shapely 以外的依赖 | 装 Python 3.12 x64；看 `%TEMP%\altium_backend.log` |
+| 徽标「后端版本过旧」 | 装的是 2.0.0 旧包 | 换 2.0.1+ 安装包（状态栏右下角显示构建号） |
 | 「EDA Agent 未启动」 | Altium 里没跑 StartMCPServer | 见上面「每次启动」第 2 步 |
 | 界面打不开 / 白屏 | 系统没有 Python 3.12 或 WebView2 | 装第 1 步；Win10 装 WebView2 Runtime |
 
@@ -127,6 +130,17 @@ cd web
 npm install
 npm run dev
 ```
+
+### 打包安装包（务必用这个入口）
+
+```bat
+:: 同步 resources → tauri build → 逐字节自检
+python build_installer.py
+```
+
+> 别直接 `npx tauri build`：Tauri 把 `bundle.resources` 平铺到 `target/release/` 时**不覆盖同名文件**，
+> 改过的 `server.py` / `api/*.py` 会被上次的旧副本顶掉，打出来的包「前端新、后端旧」。
+> `build_installer.py` 会先同步再自检，不一致直接报错。
 
 ### Rebuild the frontend
 

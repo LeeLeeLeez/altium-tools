@@ -85,6 +85,8 @@ export default function App() {
   )
 }
 
+const BUILD_TAG = '2.0.1 / 2026-12-05c'
+
 interface BridgeStatus {
   connected: boolean
   altium_running?: boolean
@@ -115,6 +117,8 @@ function Shell() {
   const [status, setStatus] = useState('就绪')
   const [statusError, setStatusError] = useState(false)
   const [bridge, setBridge] = useState<BridgeStatus>({ connected: false })
+  // null=还没探到；false=后端没起来（Python 缺失/依赖缺失）；true=后端在
+  const [backendOk, setBackendOk] = useState<boolean | null>(null)
   const [connecting, setConnecting] = useState(false)
   const { resolvedTheme, setTheme } = useOink()
 
@@ -134,10 +138,16 @@ function Shell() {
       api
         .get<{ status: BridgeStatus }>('/api/bridge/status')
         .then((d) => {
-          if (alive && d?.status) setBridge(d.status)
+          if (!alive) return
+          if (d?.status) {
+            setBridge(d.status)
+            setBackendOk(true)
+          }
         })
         .catch(() => {
-          if (alive) setBridge((prev) => ({ ...prev, connected: false, agent_running: false }))
+          if (!alive) return
+          setBackendOk(false)
+          setBridge((prev) => ({ ...prev, connected: false, agent_running: false }))
         })
     tick()
     const t = window.setInterval(tick, 10000)
@@ -154,13 +164,18 @@ function Shell() {
   }
 
   const missingAgent = bridge.mcp_ready === false
+  const staleBackend = backendOk === true && bridge.mcp_ready === undefined
   const badgeText = bridge.connected
     ? 'AD 桥接已连接'
-    : missingAgent
-      ? '未指定 eda-agent'
-      : bridge.altium_running
-        ? 'EDA Agent 未启动'
-        : 'AD 桥接未连接'
+    : backendOk === false
+      ? '后端未启动'
+      : missingAgent
+        ? '未指定 eda-agent'
+        : staleBackend
+          ? '后端版本过旧'
+          : bridge.altium_running
+            ? 'EDA Agent 未启动'
+            : 'AD 桥接未连接'
 
   return (
     <AppShell collapseBelow="md">
@@ -169,7 +184,7 @@ function Shell() {
           <AppShell.Trigger target="sidebar" />
           <span className="appbar__title">Altium 工具集</span>
           <Badge
-            tone={bridge.connected ? 'success' : missingAgent ? 'danger' : bridge.altium_running ? 'warning' : 'neutral'}
+            tone={bridge.connected ? 'success' : backendOk === false || missingAgent || staleBackend ? 'danger' : bridge.altium_running ? 'warning' : 'neutral'}
             variant="soft"
           >
             {badgeText}
@@ -329,6 +344,10 @@ function Shell() {
         <div className={statusError ? 'statusbar statusbar--error' : 'statusbar'}>
           <span className="statusbar__dot" />
           <span className="statusbar__text">{status}</span>
+          <span className="appbar__spacer" />
+          <span className="statusbar__text" style={{ opacity: 0.6 }}>
+            构建 {BUILD_TAG}
+          </span>
         </div>
       </AppShell.Footer>
     </AppShell>

@@ -22,8 +22,23 @@ from __future__ import annotations
 import json
 import math
 
-from shapely.geometry import Polygon as SPolygon
-from shapely.geometry import box as sbox
+# shapely 只有「铺铜挖空 / 切缝」这几条路径用到。缺它时**不能让整个后端起不来**
+# （2026-12-05 另一台设备就是这样：装完界面打得开，但状态接口全 502 → 看不到「指定 eda-agent」）。
+try:
+    from shapely.geometry import Polygon as SPolygon, box as sbox
+except Exception:  # noqa: BLE001
+    class _MissingShapely:
+        """占位：一旦被构造/调用就抛出带安装指引的错误。"""
+
+        _HINT = "缺少 shapely，无法做铺铜/切缝几何运算。安装：python -m pip install shapely （其它功能不受影响）"
+
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError(self._HINT)
+
+        def __call__(self, *args, **kwargs):
+            raise RuntimeError(self._HINT)
+
+    SPolygon = sbox = _MissingShapely
 
 from . import bridge_service
 from .pourcut_service import _bbox, _box_close, _is_pour, _object_filter

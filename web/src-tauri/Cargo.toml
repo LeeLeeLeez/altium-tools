@@ -1,6 +1,6 @@
 [package]
 name = "altium-tools"
-version = "2.0.0"
+version = "2.0.1"
 description = "Altium 工具集 —— oink-ui 桌面版"
 authors = ["altium-tools"]
 edition = "2021"
