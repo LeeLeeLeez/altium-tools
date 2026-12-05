@@ -46,6 +46,7 @@ from ctypes import wintypes
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -53,8 +54,32 @@ from dataclasses import dataclass
 # ------------------------------------------------------------------ 配置
 # 0.8.1 才提供 pcb_get_copper（整板/选中几何）和多边形 pcb_place_region，
 # 磁芯挖槽依赖这两个能力。
-EDA_AGENT_EXE = r"E:\AI_model\eda-agent-0.8.1\.venv\Scripts\python.exe"
+#
+# 🔴 eda-agent 是**独立安装**的 Python 包（自带 .venv 或全局 pip），不在本产品
+#    安装包里，换一台机器路径必然不同。所以这里**不写死路径**，改成按顺序找：
+#    环境变量 → 上次解析缓存 → 配置文件 → 当前解释器 → 程序目录附近 → PATH。
+#    找不到就抛出带安装指引的 BridgeError（2026-12-05 另一台设备踩过这个坑）。
 EDA_AGENT_ARGS = ["-m", "eda_agent", "--headless"]
+_AGENT_EXE_ARGS = ["--no-dashboard", "serve"]   # 直接跑 eda-agent.exe 时的参数
+_PROBE_CODE = ("import eda_agent, sys; sys.stdout.write(getattr(eda_agent, "
+               "'__version__', 'ok') or 'ok')")
+_PROBE_TTL = 600.0
+_PROBE_CACHE: dict = {}
+_AGENT_CACHE: tuple = (0.0, None)      # (ts, (exe, args, source))
+_AGENT_FAIL: tuple = (0.0, "")         # (ts, error) —— 失败也短暂缓存，别每 10s 重扫
+
+_INSTALL_HINT = (
+    "还没指定 eda-agent 的目录。它是**独立安装**的 MCP 服务端，不在本产品安装包里，\n"
+    "也不会自动搜索（不同机器的安装位置不一样，猜错了会连到别人/旧版本的 Altium 上）。\n"
+    "请任选一种，然后重开本程序或点「连接 Altium」：\n"
+    "  A) 点标题栏右侧「指定 eda-agent」按钮，选中 eda-agent 仓库根目录\n"
+    "     （目录里应有 .venv\\Scripts\\python.exe；没有就先 python -m venv .venv\n"
+    "       再 .venv\\Scripts\\pip install -e . ）\n"
+    "  B) 命令行：python doctor_eda_agent.py --set \"D:\\...\\eda-agent\"\n"
+    "  C) 环境变量：setx EDA_AGENT_PYTHON \"D:\\...\\eda-agent\\.venv\\Scripts\\python.exe\"\n"
+    "  D) altium_tools_config.json 里加 \"eda_agent_python\": \"...\\python.exe\"\n"
+    "指定结果会记到 %LOCALAPPDATA%\\AltiumTools\\eda_agent_path.json，下次直接复用。"
+)
 
 # Windows: 不让子进程弹控制台窗口。eda-agent.exe 是控制台程序，从 pythonw.exe
 # （无控制台）启动它时系统会自动新建控制台窗口。CREATE_NO_WINDOW 抑制该行为。
@@ -84,6 +109,211 @@ def eda_workspace_dir() -> str:
     if userprofile:
         return os.path.join(userprofile, "EDA Agent", "workspace")
     return os.path.join(os.path.expanduser("~"), "EDA Agent", "workspace")
+
+
+def _agent_cache_path() -> str:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(base, "AltiumTools", "eda_agent_path.json")
+
+
+def save_agent_cache(exe: str, source: str, folder: str = "") -> str:
+    """记录用户指定/解析结果，下次直接复用（%LOCALAPPDATA%\\AltiumTools\\）。"""
+    path = _agent_cache_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"exe": exe, "source": source, "folder": folder,
+                       "ts": time.time()}, f, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
+    return path
+
+
+def clear_agent_cache() -> None:
+    global _AGENT_CACHE, _AGENT_FAIL
+    _AGENT_CACHE = (0.0, None)
+    _AGENT_FAIL = (0.0, "")
+    try:
+        os.remove(_agent_cache_path())
+    except OSError:
+        pass
+
+
+def _is_agent_exe(path: str) -> bool:
+    return os.path.basename(path).lower() in ("eda-agent.exe", "eda_agent.exe")
+
+
+def _normalize_target(raw: str) -> tuple:
+    """eda-agent.exe → 同目录 python.exe（统一用 -m eda_agent，参数更稳）。"""
+    exe = (raw or "").strip().strip('"')
+    if _is_agent_exe(exe):
+        py = os.path.join(os.path.dirname(exe), "python.exe")
+        if os.path.isfile(py):
+            return py, list(EDA_AGENT_ARGS)
+        return exe, list(_AGENT_EXE_ARGS)
+    return exe, list(EDA_AGENT_ARGS)
+
+
+def _probe_python(py: str) -> tuple:
+    """(可用?, 版本号)。结果缓存 10 分钟。"""
+    key = os.path.normcase(os.path.abspath(py))
+    hit = _PROBE_CACHE.get(key)
+    if hit and time.time() - hit[0] < _PROBE_TTL:
+        return hit[1]
+    ok, ver = False, ""
+    try:
+        r = subprocess.run([py, "-c", _PROBE_CODE], capture_output=True,
+                           timeout=25.0, creationflags=_NO_WINDOW)
+        if r.returncode == 0:
+            ok = True
+            ver = (r.stdout or b"").decode("utf-8", "ignore").strip()
+    except Exception:  # noqa: BLE001
+        ok = False
+    _PROBE_CACHE[key] = (time.time(), (ok, ver))
+    return ok, ver
+
+
+def _version_tuple(ver: str) -> tuple:
+    nums = []
+    for part in (ver or "").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        nums.append(int(digits) if digits else 0)
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums[:3])
+
+
+def _version_text(ver: str) -> str:
+    return ".".join(str(x) for x in _version_tuple(ver)) if ver else "未知"
+
+
+def _venv_pythons(root: str) -> list:
+    """在指定目录里找 .venv / venv / Scripts 的 python.exe（不递归、不猜别的目录）。"""
+    out = []
+    for sub in (".venv", "venv", "env", ".env"):
+        for name in ("python.exe", "pythonw.exe"):
+            p = os.path.join(root, sub, "Scripts", name)
+            if os.path.isfile(p):
+                out.append(p)
+    for name in ("python.exe", "pythonw.exe"):
+        p = os.path.join(root, "Scripts", name)
+        if os.path.isfile(p):
+            out.append(p)
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            out.append(p)
+    return out
+
+
+def agent_target_from_folder(folder: str) -> tuple:
+    """把用户指定的目录（或直接给的 python.exe / eda-agent.exe）解析成 (exe, args)。"""
+    raw = (folder or "").strip().strip('"')
+    if not raw:
+        raise BridgeError("没有指定 eda-agent 目录。")
+    if os.path.isfile(raw):
+        return _normalize_target(raw)
+    if not os.path.isdir(raw):
+        raise BridgeError("指定的 eda-agent 目录不存在：%s" % raw)
+    cands = _venv_pythons(raw)
+    for name in ("eda-agent.exe", "eda_agent.exe"):
+        p = os.path.join(raw, name)
+        if os.path.isfile(p):
+            cands.append(p)
+    if not cands:
+        raise BridgeError(
+            "这个目录里没找到 eda-agent 的 Python：\n  %s\n"
+            "请选中 eda-agent 仓库根目录（里面应有 .venv\\Scripts\\python.exe），"
+            "或直接选 .venv\\Scripts\\python.exe / eda-agent.exe。" % raw)
+    return _normalize_target(cands[0])
+
+
+def set_agent_folder(folder: str) -> dict:
+    """用户指定目录 → 校验能 import eda_agent → 写缓存 → 返回状态。"""
+    global _AGENT_CACHE, _AGENT_FAIL
+    exe, args = agent_target_from_folder(folder)
+    if not _is_agent_exe(exe):
+        ok, _ver = _probe_python(exe)
+        if not ok:
+            raise BridgeError(
+                "这个 Python 里 import eda_agent 失败，不是 eda-agent 的环境：\n  %s\n"
+                "请选中 eda-agent 仓库的 .venv\\Scripts\\python.exe"
+                "（先在仓库里 .venv\\Scripts\\pip install -e .）。" % exe)
+    src = "用户指定 %s" % (folder or exe)
+    _AGENT_CACHE = (time.time(), (exe, args, src))
+    _AGENT_FAIL = (0.0, "")
+    save_agent_cache(exe, src, folder)
+    return eda_agent_info()
+
+
+def _candidate_targets():
+    """只认**用户明确给出**的路径：环境变量 → 配置文件 → 上次指定的目录。
+
+    刻意不做自动搜索（2026-12-05 定）：一台机器上可能同时有多份 eda-agent
+    （本机就有 0.6.1 与 0.8.3），自动挑错了会连错版本。
+    """
+    for var in ("EDA_AGENT_PYTHON", "EDA_AGENT_EXE"):
+        v = (os.environ.get(var) or "").strip()
+        if v:
+            yield v, "环境变量 %s" % var
+    try:
+        cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "altium_tools_config.json")
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        for k in ("eda_agent_python", "eda_agent_exe"):
+            v = str(cfg.get(k) or "").strip()
+            if v:
+                yield v, "altium_tools_config.json:%s" % k
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        with open(_agent_cache_path(), "r", encoding="utf-8") as f:
+            d = json.load(f)
+        v = (d.get("exe") or "").strip()
+        if v:
+            yield v, str(d.get("source") or "上次指定的目录")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def eda_agent_target(refresh: bool = False) -> tuple:
+    """返回 (可执行文件, 参数, 来源)。没有用户指定的目录就抛 BridgeError（带指引）。"""
+    global _AGENT_CACHE, _AGENT_FAIL
+    ts, cached = _AGENT_CACHE
+    if not refresh and cached and time.time() - ts < 5.0 and os.path.isfile(cached[0]):
+        return cached
+    if not refresh and _AGENT_FAIL[1] and time.time() - _AGENT_FAIL[0] < 5.0:
+        raise BridgeError(_AGENT_FAIL[1])
+    for raw, src in _candidate_targets():
+        exe, args = _normalize_target(raw)
+        if not os.path.isfile(exe):
+            continue
+        if _is_agent_exe(exe) or _probe_python(exe)[0]:
+            _AGENT_CACHE = (time.time(), (exe, args, src))
+            _AGENT_FAIL = (0.0, "")
+            return exe, args, src
+    _AGENT_FAIL = (time.time(), _INSTALL_HINT)
+    raise BridgeError(_INSTALL_HINT)
+
+
+def eda_agent_exe(refresh: bool = False) -> str:
+    return eda_agent_target(refresh)[0]
+
+
+def eda_agent_info() -> dict:
+    """给 /api/bridge/status 用：不抛异常，只报告能不能用。"""
+    try:
+        exe, args, src = eda_agent_target()
+        ver = ""
+        if not _is_agent_exe(exe):
+            _ok, ver = _probe_python(exe)
+        return {"ok": True, "exe": exe, "args": list(args), "source": src,
+                "version": _version_text(ver),
+                "too_old": bool(ver) and _version_tuple(ver) < (0, 8, 1),
+                "error": ""}
+    except BridgeError as e:
+        return {"ok": False, "exe": "", "args": [], "source": "", "version": "",
+                "too_old": False, "error": str(e)}
 
 
 def _win_process_create_time(pid: int) -> float:
@@ -426,13 +656,15 @@ out({
 
 def launch_eda_agent(timeout: float = 25.0) -> dict:
     """在运行中的 Altium Designer 中自动拉起 EDA Agent (StartMCPServer) 并等待真实 ping 响应。"""
-    if not os.path.exists(EDA_AGENT_EXE):
-        return {"ok": False, "code": "no_python", "error": f"找不到 eda-agent 解释器：{EDA_AGENT_EXE}"}
+    try:
+        agent_exe = eda_agent_exe()
+    except BridgeError as e:
+        return {"ok": False, "code": "no_python", "error": str(e)}
     t0 = time.time()
     ts0 = time.strftime("%H:%M:%S")
     try:
         proc = subprocess.run(
-            [EDA_AGENT_EXE, "-X", "utf8", "-c", _LAUNCH_HELPER_SCRIPT, str(timeout)],
+            [agent_exe, "-X", "utf8", "-c", _LAUNCH_HELPER_SCRIPT, str(timeout)],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -517,10 +749,15 @@ def quantize_candidates(v: float) -> list[int]:
 class MCPClient:
     """极简 MCP stdio 客户端（JSON-RPC 2.0）。"""
 
-    def __init__(self, exe: str = EDA_AGENT_EXE, args: list[str] | None = None,
+    def __init__(self, exe: str | None = None, args: list[str] | None = None,
                  timeout: float = 60.0):
-        if not os.path.exists(exe):
-            raise BridgeError(f"找不到 MCP 可执行文件: {exe}")
+        if not exe or args is None:
+            _exe, _args, _src = eda_agent_target()
+            exe = exe or _exe
+            if args is None:
+                args = _args
+        if not os.path.isfile(exe):
+            raise BridgeError("找不到 MCP 可执行文件: %s\n%s" % (exe, _INSTALL_HINT))
         self.timeout = timeout
         self._id = 0
         self._lock = threading.Lock()
@@ -663,7 +900,7 @@ class Track:
 class AltiumBridge:
     """面向本项目的桥接封装：把常用操作 + 批量优化 + 本机铁律打包。"""
 
-    def __init__(self, exe: str = EDA_AGENT_EXE, timeout: float = 60.0):
+    def __init__(self, exe: str | None = None, timeout: float = 60.0):
         self._mcp = MCPClient(exe, timeout=timeout)
         self._doc_cache: tuple[float, dict] = (0.0, {})
         self._claimed: dict[str, float] = {}

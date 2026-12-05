@@ -51,11 +51,18 @@ def _ensure_mcp() -> "ab.AltiumBridge":
 
 def _build_status(connected: bool, altium_running: bool,
                   agent_running: bool, **extra) -> dict:
+    agent = ab.eda_agent_info()
     info = {
         "connected": bool(connected),
         "altium_running": bool(altium_running),
         "agent_running": bool(agent_running),
-        "exe": ab.EDA_AGENT_EXE,
+        # eda-agent 是否已由用户指定好（没指定时前端会显示「指定 eda-agent」按钮）
+        "mcp_ready": bool(agent.get("ok")),
+        "exe": agent.get("exe", ""),
+        "exe_source": agent.get("source", ""),
+        "agent_version": agent.get("version", ""),
+        "agent_too_old": bool(agent.get("too_old")),
+        "hint": agent.get("error", "") if not agent.get("ok") else "",
         "error": _error,
     }
     if connected and _last_ping_info:
@@ -317,3 +324,18 @@ def describe_copper(info: dict) -> list[str]:
             i + 1, x.get("name"),
             float(x.get("copper_thickness_mils") or 0)))
     return lines
+
+
+def use_agent_folder(folder: str) -> dict:
+    """用户指定 eda-agent 目录：校验 → 记录到 %LOCALAPPDATA% → 丢掉旧 MCP。
+
+    校验失败（目录不对 / 该 Python 里没有 eda_agent）会抛 BridgeError，
+    由 HTTP 层转成前端可见的中文报错。
+    """
+    info = ab.set_agent_folder(folder)
+    close()                     # 换解释器：旧子进程不能继续用
+    st = status()
+    st["agent"] = info
+    st["message"] = "eda-agent 已指定：%s（%s）" % (
+        info.get("version") or "版本未知", info.get("exe") or folder)
+    return st

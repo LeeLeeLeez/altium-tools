@@ -99,6 +99,24 @@ def _h_bridge_connect(h, q, body):
     return {"ok": True, "status": bridge_service.connect()}
 
 
+def _h_bridge_agent_pick(h, q, body):
+    """弹系统文件夹对话框，让用户选 eda-agent 仓库目录（不自动搜索）。"""
+    body = body or {}
+    r = dialog_service.ask_folder(title="选择 eda-agent 仓库目录",
+                                  initialdir=str(body.get("dir") or ""))
+    if not r.get("path"):
+        return {"ok": True, "canceled": True, "status": bridge_service.status()}
+    return {"ok": True, "canceled": False, "path": r["path"],
+            "status": bridge_service.use_agent_folder(r["path"])}
+
+
+def _h_bridge_agent_set(h, q, body):
+    """脚本/命令行直接指定目录（不弹对话框）。"""
+    folder = str((body or {}).get("folder") or "")
+    return {"ok": True, "path": folder,
+            "status": bridge_service.use_agent_folder(folder)}
+
+
 def _h_coreslot_scan(h, q, body):
     return coreslot_service.scan()
 
@@ -731,6 +749,8 @@ ROUTES = {
     ("GET", "/api/bridge/status"): _h_bridge_status,
     ("POST", "/api/bridge/close"): _h_bridge_close,
     ("POST", "/api/bridge/connect"): _h_bridge_connect,
+    ("POST", "/api/bridge/agent/pick"): _h_bridge_agent_pick,
+    ("POST", "/api/bridge/agent/set"): _h_bridge_agent_set,
     ("POST", "/api/coreslot/scan"): _h_coreslot_scan,
     ("POST", "/api/coreslot/create"): _h_coreslot_create,
     ("POST", "/api/coreslot/delete"): _h_coreslot_delete,

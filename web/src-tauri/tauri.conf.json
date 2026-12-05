@@ -17,7 +17,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "icon": [
       "icons/icon.ico"
     ],
@@ -33,7 +36,8 @@
       "../../overwrite_script.py": "overwrite_script.py",
       "../../snapshot_core.py": "snapshot_core.py",
       "../../altium_tools_config.json": "altium_tools_config.json",
-      "../../altium_tools.ico": "altium_tools.ico"
+      "../../altium_tools.ico": "altium_tools.ico",
+      "../../doctor_eda_agent.py": "doctor_eda_agent.py"
     },
     "windows": {
       "webviewInstallMode": {

@@ -92,6 +92,13 @@ interface BridgeStatus {
   launched?: boolean
   message?: string
   error?: string | null
+  /** eda-agent 是否已指定；false 时顶栏出现「指定 eda-agent」按钮 */
+  mcp_ready?: boolean
+  hint?: string
+  exe?: string
+  exe_source?: string
+  agent_version?: string
+  agent_too_old?: boolean
 }
 
 function Shell() {
@@ -146,11 +153,14 @@ function Shell() {
     active: page,
   }
 
+  const missingAgent = bridge.mcp_ready === false
   const badgeText = bridge.connected
     ? 'AD 桥接已连接'
-    : bridge.altium_running
-      ? 'EDA Agent 未启动'
-      : 'AD 桥接未连接'
+    : missingAgent
+      ? '未指定 eda-agent'
+      : bridge.altium_running
+        ? 'EDA Agent 未启动'
+        : 'AD 桥接未连接'
 
   return (
     <AppShell collapseBelow="md">
@@ -159,11 +169,45 @@ function Shell() {
           <AppShell.Trigger target="sidebar" />
           <span className="appbar__title">Altium 工具集</span>
           <Badge
-            tone={bridge.connected ? 'success' : bridge.altium_running ? 'warning' : 'neutral'}
+            tone={bridge.connected ? 'success' : missingAgent ? 'danger' : bridge.altium_running ? 'warning' : 'neutral'}
             variant="soft"
           >
             {badgeText}
           </Badge>
+          {missingAgent && (
+            <Button
+              size="sm"
+              variant="soft"
+              onClick={async () => {
+                setStatusSafe('请在弹出的对话框里选中 eda-agent 仓库目录（含 .venv 的那一层）…')
+                try {
+                  const r = await api.post<{
+                    status: BridgeStatus
+                    path?: string
+                    canceled?: boolean
+                  }>('/api/bridge/agent/pick')
+                  if (r?.status) setBridge(r.status)
+                  if (r?.canceled) {
+                    setStatusSafe('已取消选择 eda-agent 目录')
+                  } else if (r?.status?.mcp_ready) {
+                    setStatusSafe(
+                      `eda-agent 已指定（v${r.status.agent_version || '?'}）：${
+                        r.status.exe || r.path || ''
+                      }`,
+                    )
+                  } else {
+                    setStatusErrorSafe(
+                      r?.status?.hint || '仍不可用：请确认选中的是 eda-agent 仓库目录',
+                    )
+                  }
+                } catch (e) {
+                  setStatusErrorSafe(errText(e))
+                }
+              }}
+            >
+              指定 eda-agent
+            </Button>
+          )}
           <Button
             size="sm"
             variant={bridge.connected ? 'soft' : 'accent'}

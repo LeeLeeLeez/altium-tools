@@ -42,7 +42,60 @@ hairline borders, no shadows, light/dark themes, and a single accent colour.
   ```
   Also requires **Microsoft C++ Build Tools** (MSVC v143 + Windows SDK) and
   **Edge WebView2 Runtime** (included with Windows 11).
-- The bridge starts the eda-agent MCP server automatically as a child process.
+- **eda-agent** (the MCP server this UI drives) is **installed separately** — it is not
+  bundled in the installer and is **not auto-discovered** (a machine can hold several
+  copies; picking the wrong one silently talks to the wrong Altium). Point the app at it
+  once with the **「指定 eda-agent」** button in the title bar, or
+  `python doctor_eda_agent.py --set "D:\path\to\eda-agent"`. The bridge then starts it
+  as a child process (`python -m eda_agent --headless`).
+
+## 在另一台设备上部署（Deploying on another machine）
+
+安装包装的只是**本工具**（前端 + Python 业务层）。下面这些东西**不在安装包里**，
+缺一个都会表现为「连不上 / 找不到 eda-agent」：
+
+| # | 依赖 | 装法 | 验证 |
+|---|---|---|---|
+| 1 | **Python 3.12 x64** | 官网安装包，安装时勾 *Add python.exe to PATH* | `python -V` → 3.12.x |
+| 2 | **Altium Designer** | 正常安装，进程名 `X2.EXE` | 任务管理器能看到 `X2.EXE` |
+| 3 | **eda-agent 0.8.1+** | `git clone https://github.com/salitronic/eda-agent` → `cd eda-agent` → `python -m venv .venv` → `.venv\Scripts\pip install -e .` | `.venv\Scripts\python.exe -c "import eda_agent;print(eda_agent.__version__)"` |
+| 4 | **Altium 端脚本** | `.venv\Scripts\eda-agent.exe install-scripts` | 生成 `%USERPROFILE%\EDA Agent\scripts\Altium_API.PrjScr` |
+| 5 | **本工具安装包** | `AltiumTools_2.0.0_x64-setup.exe` | 双击能打开界面 |
+| 6 | **指定 eda-agent 目录** | 界面顶栏点 **「指定 eda-agent」**，选中第 3 步的仓库根目录；或命令行 `python doctor_eda_agent.py --set "D:\...\eda-agent"` | 顶栏徽标变绿 / `doctor_eda_agent.py` 显示 `ok: True`、版本 `0.8.3` |
+
+> **为什么不自动搜索**：一台机器上常有多份 eda-agent（本机就同时有 0.6.1 和 0.8.3），
+> 自动挑错版本会静默连到错误的 Altium 上；所以只认你指定的那份，记在
+> `%LOCALAPPDATA%\AltiumTools\eda_agent_path.json`，下次直接复用。
+
+### 每次开 Altium 要手工做的两步（一次注册，每次启动）
+
+1. **注册脚本工程（一次性）**：`DXP → Preferences → Scripting System → Global Projects
+   → Install from file → 选 %USERPROFILE%\EDA Agent\scripts\Altium_API.PrjScr`
+2. **启动轮询（每次）**：`File → Run Script... → Altium_API → Dispatcher.pas → StartMCPServer → Run`
+   （工具集点「连接 Altium」时也会尝试自动拉起，但 Altium 弹了对话框就会失败）
+
+### 把 eda-agent 也注册给 AI 客户端（可选）
+
+只有想让 WorkBuddy / 其他 MCP 客户端**直接**驱动 Altium 时才需要（本工具集自己不需要）：
+
+```bat
+python doctor_eda_agent.py --write-mcp
+```
+
+它会往 `~/.workbuddy/mcp.json` 写一条 `eda-agent`（先自动备份），条目形如
+`{"command": "...\eda-agent.exe", "args": ["--no-dashboard", "serve"]}`；
+写完要重开对话让客户端重新加载 / 重新信任该 MCP。
+
+### 常见报错对照
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 顶栏徽标红色「未指定 eda-agent」 | 第 6 步没做 | 点「指定 eda-agent」选软件目录 |
+| 指定后报「import eda_agent 失败」 | 选错了目录（不是 eda-agent 的 .venv） | 选 eda-agent 仓库根目录，或 `.venv\Scripts\python.exe` |
+| 指定后报「没找到 eda-agent 的 Python」 | 选的是上级目录 / 还没建 venv | 先 `python -m venv .venv` + `pip install -e .`，再选仓库根 |
+| 版本显示 < 0.8.1（提示 too_old） | 指向了旧的那份 | 换 0.8.1+ 的目录重新指定 |
+| 「EDA Agent 未启动」 | Altium 里没跑 StartMCPServer | 见上面「每次启动」第 2 步 |
+| 界面打不开 / 白屏 | 系统没有 Python 3.12 或 WebView2 | 装第 1 步；Win10 装 WebView2 Runtime |
 
 ## Running
 
