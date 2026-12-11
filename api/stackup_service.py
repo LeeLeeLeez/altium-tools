@@ -200,8 +200,6 @@ class StackupState:
             return None
         p = self._p()
         a, b = self.seq[i], self.seq[i + 1]
-        if a == "G" or b == "G":
-            return p["dSS"]
         if a == "P" and b == "P":
             return p["dPP"]
         if a == "P" or b == "P":

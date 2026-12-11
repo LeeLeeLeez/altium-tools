@@ -523,7 +523,7 @@ def _component_bbox(br, designator):
     return _component_bboxes(br, [designator]).get(designator)
 
 
-def _plan(br, include_vias: bool = False):
+def _plan(br, include_vias: bool = False, exclude_p_layers: bool = False):
     comps = _component_index(br)
     sel_objs = _selected_all(br)
     desigs = _selected_designators_from_objs(sel_objs, comps)
@@ -565,7 +565,8 @@ def _plan(br, include_vias: bool = False):
         "y2": top["y"],
     }
 
-    polys, fills, regions, cutouts, vias = _scan_elements_in_range(br, rng)
+    polys, fills, regions, cutouts, vias = _scan_elements_in_range(
+        br, rng, exclude_p_layers=exclude_p_layers)
     elements = polys + fills + regions + cutouts
     if include_vias:
         elements = elements + vias
@@ -624,7 +625,8 @@ def scan(include_vias: bool = False, exclude_p_layers: bool = False,
     br = bridge_service.get_bridge()
     if boundary_only:
         rng = _selected_boundary_rect(br)
-        plan = _plan_range(br, rng, include_vias)
+        plan = _plan_range(br, rng, include_vias,
+                           exclude_p_layers=exclude_p_layers)
         plan["left"] = {}
         plan["right"] = {}
         plan["bottom_line_y"] = round(rng["y1"], 4)
@@ -683,10 +685,10 @@ def scan(include_vias: bool = False, exclude_p_layers: bool = False,
             if any(e["layer"] == src for e in plan["_elements"])
         ]
     else:
-        plan = _plan(br, include_vias)
+        plan = _plan(br, include_vias, exclude_p_layers=exclude_p_layers)
     if exclude_p_layers:
         keep = [i for i, e in enumerate(plan["_elements"])
-                if "-P" not in str(LAYER_LABEL.get(e["layer"], e["layer"]))]
+                if not _is_p_layer(e["layer"])]
         plan["_elements"] = [plan["_elements"][i] for i in keep]
         plan["elements"] = [plan["elements"][i] for i in keep]
         plan["copy_count"] = sum(

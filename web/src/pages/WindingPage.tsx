@@ -46,6 +46,7 @@ export default function WindingPage({ setStatus, setStatusError }: PageProps) {
     try {
       const r = await api.post<WindingScan>('/api/winding/scan', {
         boundary_only: true,
+        exclude_p_layers: true,
       })
       setInfo(r)
       setSelectedLayers([])

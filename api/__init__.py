@@ -22,6 +22,7 @@ __all__ = [
     "bridge_service",
     "midpoint_service",
     "stackup_service",
+    "stackup_transform_service",
     "swap_service",
     "overwrite_service",
     "snapshot_service",

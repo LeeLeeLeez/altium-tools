@@ -1,9 +1,9 @@
 {
-  "mv_start": "9415",
+  "mv_start": "225",
   "mv_len": "39",
   "mv_width": "4",
   "mv_layer": "",
-  "mh_start": "222",
+  "mh_start": "21045",
   "mh_len": "40",
   "mh_width": "4",
   "mh_layer": "",
@@ -29,10 +29,13 @@
   "snapRoots": [
     "E:\\project\\800-6\\PCB_prj\\A4_prj"
   ],
-  "snapLastDst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261204\\2026_1204_135331",
-  "snap_last_dst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261205\\2026_1205_162618",
+  "snapLastDst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261207\\2026_1207_091128",
+  "snap_last_dst": "E:\\project\\800-6\\PCB_prj\\A4_prj\\20261211\\2026_1211_170934",
   "ow_a": "top",
   "ow_b": "L1_B",
   "netclass_dir": "E:\\AI_workspace\\clearance_check\\json",
-  "mh_force": false
+  "mh_force": false,
+  "stk_xform_json_dir": "E:\\project\\800-6\\AI_train\\calcu_html\\json",
+  "stk_xform_src_json": "E:\\project\\800-6\\AI_train\\calcu_html\\json\\18层不完全交错.json",
+  "stk_xform_tgt_json": "E:\\project\\800-6\\AI_train\\calcu_html\\json\\18层完全不交错.json"
 }

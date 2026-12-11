@@ -174,7 +174,6 @@ def thickness(seq: list[str], cu_list_um: list[float],
 
     铜厚：按层逐个累加；**仿真厚度排除最外两层铜**。
     介质：按相邻两层对决定 dPP / dSS / dPS；**仿真厚度排除最外两层介质**。
-        (a=='G' or b=='G') -> dSS
         a=='P' and b=='P'  -> dPP
         a=='P' or  b=='P'  -> dPS
         否则               -> dSS
@@ -191,9 +190,7 @@ def thickness(seq: list[str], cu_list_um: list[float],
             cu_sim += h
     for i in range(L - 1):
         a, b = seq[i], seq[i + 1]
-        if a == "G" or b == "G":
-            d = dSS
-        elif a == "P" and b == "P":
+        if a == "P" and b == "P":
             d = dPP
         elif a == "P" or b == "P":
             d = dPS
@@ -454,7 +451,7 @@ def selfcheck() -> int:
     chk("P-S 用 dPS（2 段 = 300）", abs(t3["diel"] - 300.0) < 1e-9, f"实得 {t3['diel']}")
     s4 = ["P", "G", "P"]
     t4 = thickness(s4, [35.0] * 3, dPP=200.0, dSS=300.0, dPS=150.0)
-    chk("含 G 用 dSS（2 段 = 600）", abs(t4["diel"] - 600.0) < 1e-9, f"实得 {t4['diel']}")
+    chk("P-G 用 dPS（2 段 = 300）", abs(t4["diel"] - 300.0) < 1e-9, f"实得 {t4['diel']}")
 
     print()
     print("--- 5) 仿真厚度排除最外两层 ---")

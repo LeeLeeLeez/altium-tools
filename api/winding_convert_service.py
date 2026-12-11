@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
 from typing import Any
@@ -1989,6 +1990,67 @@ DEFAULT_S6_FRAME_DX_MIL = 126.02   # 无磁芯孔时相对 512x679 丝印框左�
 DEFAULT_S6_FRAME_DY_MIL = 9.0125   # 无磁芯孔时相对 512x679 丝印框左下角 Y 偏移
 
 
+def _merged_span(intervals: list[tuple[float, float]]) -> float:
+    if not intervals:
+        return 0.0
+    ivs = sorted((min(a, b), max(a, b)) for a, b in intervals)
+    total = 0.0
+    cur_s, cur_e = ivs[0]
+    for s, e in ivs[1:]:
+        if s <= cur_e + 1.0:
+            cur_e = max(cur_e, e)
+        else:
+            total += cur_e - cur_s
+            cur_s, cur_e = s, e
+    total += cur_e - cur_s
+    return total
+
+
+def _is_rect_frame(
+    g: list[tuple[float, float, float, float]],
+    bl: float,
+    bb: float,
+    br_x: float,
+    bt: float,
+    side_tol: float = 5.0,
+) -> bool:
+    """判断连通线段簇是否为矩形丝印框（容忍微短倒角边、共线拆边或缺失单边）。"""
+    w, h = br_x - bl, bt - bb
+    if w <= 0.0 or h <= 0.0 or len(g) < 3 or len(g) > 24:
+        return False
+    left_ivs: list[tuple[float, float]] = []
+    right_ivs: list[tuple[float, float]] = []
+    bot_ivs: list[tuple[float, float]] = []
+    top_ivs: list[tuple[float, float]] = []
+    total_len = 0.0
+    border_len = 0.0
+    for x1, y1, x2, y2 in g:
+        seg_len = math.hypot(x2 - x1, y2 - y1)
+        total_len += seg_len
+        on_border = False
+        if abs(x1 - bl) <= side_tol and abs(x2 - bl) <= side_tol:
+            left_ivs.append((y1, y2))
+            on_border = True
+        elif abs(x1 - br_x) <= side_tol and abs(x2 - br_x) <= side_tol:
+            right_ivs.append((y1, y2))
+            on_border = True
+        elif abs(y1 - bb) <= side_tol and abs(y2 - bb) <= side_tol:
+            bot_ivs.append((x1, x2))
+            on_border = True
+        elif abs(y1 - bt) <= side_tol and abs(y2 - bt) <= side_tol:
+            top_ivs.append((x1, x2))
+            on_border = True
+        if on_border:
+            border_len += seg_len
+    sides = sum((
+        _merged_span(left_ivs) >= 0.5 * h,
+        _merged_span(right_ivs) >= 0.5 * h,
+        _merged_span(bot_ivs) >= 0.5 * w,
+        _merged_span(top_ivs) >= 0.5 * w,
+    ))
+    return sides >= 3 and total_len > 0.0 and border_len >= 0.7 * total_len
+
+
 def _detect_core_silkscreen_frames(br, layer: str = "TopOverlay") -> list[dict[str, Any]]:
     """从指定丝印层（默认 TopOverlay）识别 8 组磁芯外形封闭丝印框，并关联对应的下磁芯孔 Cutout。"""
     tq = br.tool("obj_query", {
@@ -2042,16 +2104,17 @@ def _detect_core_silkscreen_frames(br, layer: str = "TopOverlay") -> list[dict[s
     for i in range(n):
         comps.setdefault(find(i), []).append(segs[i])
 
-    # 筛选矩形封闭丝印框（4 条边，宽约 450..560 mil，高约 600..750 mil，对应 512x679 mil 磁芯外形框）
+    # 筛选矩形丝印框（宽约 450..560 mil，高约 600..760 mil，对应 512×615~679 mil 磁芯外形框；
+    # 兼容带微短倒角边/拆边/缺失单边等非严格 4 条线段的情况）
     core_frames: list[dict[str, Any]] = []
     outer_candidates: list[dict[str, Any]] = []
     for g in comps.values():
-        if len(g) != 4:
-            continue
         xs = [s[0] for s in g] + [s[2] for s in g]
         ys = [s[1] for s in g] + [s[3] for s in g]
         bl, br_x, bb, bt = min(xs), max(xs), min(ys), max(ys)
         w, h = br_x - bl, bt - bb
+        if not _is_rect_frame(g, bl, bb, br_x, bt):
+            continue
         item = {
             "bl": bl, "bb": bb, "br": br_x, "bt": bt,
             "cx": (bl + br_x) * 0.5, "cy": (bb + bt) * 0.5,
@@ -2229,7 +2292,7 @@ def step6_scan(
             "group": fr["group"],
             "frame_bbox_mm": [_mm(fr["bl"]), _mm(fr["bb"]), _mm(fr["br"]), _mm(fr["bt"])],
             "frame_size_mm": [_mm(fr["w"]), _mm(fr["h"])],
-            "slot_name": slot["name"] if slot else "—",
+            "slot_name": (slot["name"] or "(未命名磁芯孔)") if slot else "—",
             "x_mil": tx,
             "y_mil": ty,
             "x_mm": _mm(tx),

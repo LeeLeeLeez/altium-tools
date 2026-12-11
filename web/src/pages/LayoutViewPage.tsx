@@ -198,6 +198,8 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
   const [showQcBlocks, setShowQcBlocks] = useState<Record<string, boolean>>({})
   const [showPacks, setShowPacks] = useState<Partial<Record<PackName, boolean>>>({})
   const [showAllElements, setShowAllElements] = useState<boolean>(true)
+  // 只看组外形：只画 组1~组8 的 TopOverlay 轮廓（无器件的板子用）
+  const [onlyGroups, setOnlyGroups] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const [importedName, setImportedName] = useState<string>('')
@@ -290,6 +292,7 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
     const showTop = layer !== 'BOTTOM'
     const showBottom = layer !== 'TOP'
     ;(d.components ?? []).forEach((c) => {
+      if (onlyGroups) return
       const componentPack = c.is_qc && c.qc_block
         ? packForQcBlock(c.qc_block)
         : c.is_driver && c.driver_block ? packForDriverBlock(c.driver_block) : ''
@@ -314,7 +317,10 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
       const groupNum = o.group ? Number(o.group.replace('组', '')) : 0
       const overlayPack = groupNum ? packForGroup(groupNum) : ''
       if (overlayPack && showPacks[overlayPack] === false) return
-      if (groupNum && (!showAllElements || showGroups[groupNum] === false)) return
+      // 组外形不再依赖「全部显示」；只看组外形时，未归组的杂线也一并隐藏
+      if (onlyGroups) {
+        if (!groupNum || showGroups[groupNum] === false) return
+      } else if (groupNum && showGroups[groupNum] === false) return
       if (o.busbar && (!showAllElements || !showBusbars)) return
       ctx.strokeStyle = 'rgba(217,119,6,0.9)'
       ctx.lineWidth = Math.max(0.6, o.width * scale)
@@ -329,6 +335,7 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
     })
 
     ;(d.mounts ?? []).forEach((m) => {
+      if (onlyGroups) return
       const mountPack = packForMount(m)
       if (mountPack && showPacks[mountPack] === false) return
       if (m.between === '组3/组4' && (!showAllElements || !showMountG34)) return
@@ -392,7 +399,7 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
       ctx.restore()
     }
 
-    if (showBusbarParts && showAllElements) {
+    if (showBusbarParts && showAllElements && !onlyGroups) {
       ctx.fillStyle = '#6D28D9'
       ctx.font = 'bold 12px ui-monospace, monospace'
       ;(d.copper_bars ?? []).forEach((bar) => {
@@ -401,6 +408,7 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
     }
 
     ;(d.qc_blocks ?? []).forEach((b) => {
+      if (onlyGroups) return
       if (showPacks[packForQcBlock(b.name)] === false) return
       if (!showAllElements || showQcBlocks[b.name] === false) return
       if (!b.bbox || b.bbox.length !== 4) return
@@ -414,6 +422,7 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
       ctx.fillStyle = 'rgba(30,41,59,0.9)'
       ctx.font = '10px ui-monospace, monospace'
       ;(d.components ?? []).forEach((c) => {
+        if (onlyGroups) return
         const componentPack = c.is_qc && c.qc_block
           ? packForQcBlock(c.qc_block)
           : c.is_driver && c.driver_block ? packForDriverBlock(c.driver_block) : ''
@@ -868,6 +877,12 @@ export default function LayoutViewPage({ setStatus, setStatusError, active }: Pa
 
             <div className="filter-group">
               <div className="filter-group__title">组外形</div>
+              <div className="btn-row" style={{ marginBottom: 6 }}>
+                <Button size="sm" variant={onlyGroups ? 'accent' : 'outline'}
+                  onClick={() => setOnlyGroups((v) => !v)}>
+                  {onlyGroups ? '只看组外形（已开）' : '只看组外形'}
+                </Button>
+              </div>
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',

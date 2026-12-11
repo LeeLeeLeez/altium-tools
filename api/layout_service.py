@@ -83,7 +83,7 @@ def _mm(v: Any) -> float:
     return round(_f(v) * S, 3)
 
 
-def scan(x_min: float = 168.0, x_max: float = 318.0) -> dict[str, Any]:
+def scan(x_min: float | None = None, x_max: float | None = None) -> dict[str, Any]:
     global LAYOUT
     br = bridge_service.get_bridge()
     doc = br.active_document(max_age=1.5)
@@ -107,6 +107,13 @@ def scan(x_min: float = 168.0, x_max: float = 318.0) -> dict[str, Any]:
 
     width = round((right - left) * S, 3)
     height = round((top - bottom) * S, 3)
+
+    # X 窗口默认取板框范围。以前写死 168~318 mm（某块板的绝对坐标），
+    # 换了板子位置/尺寸，TopOverlay 与安装孔会被整批过滤掉。
+    if x_min is None:
+        x_min = round(left * S - 2.0, 3)
+    if x_max is None:
+        x_max = round(right * S + 2.0, 3)
 
     # 合并器件与通孔焊盘查询为单次批量 IPC；通孔焊盘加 Layer=MultiLayer 索引过滤，
     # 跳过数千个表贴 SMD 焊盘的反射开销。
@@ -231,7 +238,10 @@ def scan(x_min: float = 168.0, x_max: float = 318.0) -> dict[str, Any]:
     qc_blocks, qc_block_counts = _tag_qc_blocks(components)
     mount_group_counts = _label_between_mounts(mounts, overlay)
     driver_blocks, driver_block_counts = _tag_driver_blocks(components)
-    outline = _normalise(LAYOUT.get("outline") or [], width, height)
+    # 板框：优先用导入/校正过的 outline；没有就直接用 PCB 里的板框顶点。
+    pcb_outline = [[round((x - left) * S, 3), round((y - bottom) * S, 3)]
+                   for x, y in verts]
+    outline = _normalise(LAYOUT.get("outline") or [], width, height) or pcb_outline
     LAYOUT = {
         "scanned": True,
         "board_name": str(doc.get("file_name") or "PCB"),
@@ -259,7 +269,10 @@ def scan(x_min: float = 168.0, x_max: float = 318.0) -> dict[str, Any]:
         "lines": [f"板框：{len(outline)} 点，{width:.1f} × {height:.1f} mm",
                   f"器件：{len(components)} 个",
                   f"TopOverlay：{len(overlay)} 段（X {x_min:g}~{x_max:g} mm）",
-                  f"安装孔：{len(mounts)} 个（X {x_min:g}~{x_max:g} mm）"],
+                  f"安装孔：{len(mounts)} 个（X {x_min:g}~{x_max:g} mm）",
+                  ("组外形：" + "、".join(f"{k}({v} 段)" for k, v in sorted(
+                      group_counts.items(), key=lambda kv: int(kv[0][1:])))
+                   if group_counts else "组外形：未识别到")],
     }
     return LAYOUT
 
@@ -384,7 +397,10 @@ def _detect_group_frames(overlay: list[dict[str, Any]],
         if not any(abs(w - tw) <= 0.01 for tw in (0.1016, 0.0762)):
             continue
         x1, y1, x2, y2 = bbox(o)
-        if (y2 - y1) <= 0.15 and 10.0 <= (x2 - x1) <= 22.0 and 14.0 <= y1 <= 35.0:
+        # 水平边判据只看「长度 8~30mm」，不再限制绝对 Y：
+        # 曾经写死 14.0 <= y1 <= 35.0（某块板的坐标），换个板子（磁芯框在 y 6~22mm）
+        # 就整批被过滤掉，表现为「扫描出来什么都没有 / 组1~组8 全空」。
+        if (y2 - y1) <= 0.15 and 8.0 <= (x2 - x1) <= 30.0:
             raw_h.append((x1, x2, (y1 + y2) / 2.0))
 
     raw_h.sort(key=lambda t: t[0])
@@ -402,7 +418,7 @@ def _detect_group_frames(overlay: list[dict[str, Any]],
     frames: list[tuple[float, float, float, float]] = []
     for c in clusters:
         y_min, y_max = min(c["ys"]), max(c["ys"])
-        if y_max - y_min >= 10.0:
+        if y_max - y_min >= 8.0:
             frames.append((c["x1"], y_min, c["x2"], y_max))
 
     if len(frames) >= 2:

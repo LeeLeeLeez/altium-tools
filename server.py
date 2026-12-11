@@ -39,6 +39,7 @@ from api import (                    # noqa: E402
     paths,
     snapshot_service,
     stackup_service,
+    stackup_transform_service,
     swap_service,
     coreslot_service,
     pourcut_service,
@@ -381,10 +382,16 @@ def _h_schport_sync(h, q, body):
 
 def _h_winding_scan(h, q, body):
     body = body or {}
+    boundary_only = bool(body.get("boundary_only"))
+    exclude_p = (
+        bool(body["exclude_p_layers"])
+        if "exclude_p_layers" in body
+        else boundary_only
+    )
     return winding_service.scan(
         bool(body.get("include_vias")),
-        bool(body.get("exclude_p_layers")),
-        bool(body.get("boundary_only")),
+        exclude_p,
+        boundary_only,
     )
 
 
@@ -718,6 +725,48 @@ def _h_snapshot_reveal(h, q, body):
     return snapshot_service.reveal(str((body or {}).get("path") or ""))
 
 
+def _h_stkx_jsons(h, q, body):
+    folder = (q.get("dir") or [""])[0]
+    return stackup_transform_service.list_json_dir(folder or None)
+
+
+def _h_stkx_parse(h, q, body):
+    body = body or {}
+    parsed = stackup_transform_service.parse_stackup_json(
+        path=body.get("path") or None,
+        data=body.get("data"),
+    )
+    return {"ok": True, "stack": parsed}
+
+
+def _h_stkx_preview(h, q, body):
+    body = body or {}
+    return stackup_transform_service.preview(
+        src_json_path=str(body.get("srcJsonPath") or ""),
+        tgt_json_path=str(body.get("tgtJsonPath") or ""),
+        src_json_data=body.get("srcJsonData"),
+        tgt_json_data=body.get("tgtJsonData"),
+        out_path=str(body.get("outPath") or ""),
+        custom_mapping=body.get("customMapping"),
+        force_redraw_all=bool(body.get("forceRedrawAll", False)),
+    )
+
+
+def _h_stkx_execute(h, q, body):
+    body = body or {}
+    return stackup_transform_service.execute(
+        src_json_path=str(body.get("srcJsonPath") or ""),
+        tgt_json_path=str(body.get("tgtJsonPath") or ""),
+        src_json_data=body.get("srcJsonData"),
+        tgt_json_data=body.get("tgtJsonData"),
+        out_path=str(body.get("outPath") or ""),
+        custom_mapping=body.get("customMapping"),
+        adjust_buried_vias=bool(body.get("adjustBuriedVias", True)),
+        repour=bool(body.get("repour", True)),
+        force_redraw_all=bool(body.get("forceRedrawAll", False)),
+        overwrite=bool(body.get("overwrite", True)),
+    )
+
 def _h_dialog_folder(h, q, body):
     body = body or {}
     initial = str(body.get("dir") or (q.get("dir") or [""])[0] or "")
@@ -731,7 +780,10 @@ def _h_dialog_file(h, q, body):
     body = body or {}
     kind = str(body.get("kind") or "stackup")
     initial = str(body.get("dir") or "")
-    if kind == "stackup":
+    if kind == "json":
+        title = str(body.get("title") or "选择叠层 JSON 文件（.json）")
+        patterns = [("叠层 JSON", "*.json"), ("所有文件", "*.*")]
+    elif kind == "stackup":
         title = "选择叠层模板（.stackup）"
         initial = initial or paths.stackup_dir()
         patterns = [("叠层文件", "*.stackup"), ("所有文件", "*.*")]
@@ -834,6 +886,10 @@ ROUTES = {
     ("POST", "/api/stackup/template/open"): _h_stackup_template_open,
     ("GET", "/api/stackup/default-out-path"): _h_stackup_default_out,
     ("POST", "/api/stackup/write"): _h_stackup_write,
+    ("GET", "/api/stackup-transform/jsons"): _h_stkx_jsons,
+    ("POST", "/api/stackup-transform/parse"): _h_stkx_parse,
+    ("POST", "/api/stackup-transform/preview"): _h_stkx_preview,
+    ("POST", "/api/stackup-transform/execute"): _h_stkx_execute,
     ("POST", "/api/swap/validate"): _h_swap_validate,
     ("POST", "/api/swap/generate"): _h_swap_generate,
     ("GET", "/api/swap/preview"): _h_swap_preview,

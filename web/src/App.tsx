@@ -16,6 +16,7 @@ import {
 import LayoutViewPage from './pages/LayoutViewPage'
 import MidpointPage from './pages/MidpointPage'
 import StackupPage from './pages/StackupPage'
+import StackupTransformPage from './pages/StackupTransformPage'
 import SwapPage from './pages/SwapPage'
 import OverwritePage from './pages/OverwritePage'
 import SnapshotPage from './pages/SnapshotPage'
@@ -56,6 +57,7 @@ const NAV: NavDef[] = [
       { id: 'layoutview', text: '布局视图', icon: 'layout' },
       { id: 'midpoint', text: '画中点短线', icon: 'grid' },
       { id: 'stackup', text: '叠层设计', icon: 'layout' },
+      { id: 'stackuptransform', text: '叠层结构改造', icon: 'shuffle' },
       { id: 'swap', text: '层交换', icon: 'shuffle' },
       { id: 'overwrite', text: '叠层覆盖', icon: 'copy' },
       { id: 'coreslot', text: '磁芯挖槽', icon: 'archive' },
@@ -85,7 +87,7 @@ export default function App() {
   )
 }
 
-const BUILD_TAG = '2.0.1 / 2026-12-05c'
+const BUILD_TAG = '2.0.2 / 2026-12-11'
 
 interface BridgeStatus {
   connected: boolean
@@ -298,6 +300,9 @@ function Shell() {
         </div>
         <div style={{ display: page === 'stackup' ? 'block' : 'none' }}>
           <StackupPage {...shared} active={page === 'stackup'} />
+        </div>
+        <div style={{ display: page === 'stackuptransform' ? 'block' : 'none' }}>
+          <StackupTransformPage {...shared} active={page === 'stackuptransform'} />
         </div>
         <div style={{ display: page === 'swap' ? 'block' : 'none' }}>
           <SwapPage {...shared} active={page === 'swap'} />
