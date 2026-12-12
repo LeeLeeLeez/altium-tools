@@ -95,7 +95,9 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
   </div>
   <div class="spacer"></div>
   <button class="btn" id="fit">适应窗口</button>
+  <button class="btn primary" id="iso">同构预览</button>
   <button class="btn primary" id="onlyGroups">只看组外形</button>
+  <button class="btn" id="saveJson">导出同构 JSON</button>
   <button class="btn" id="showAll">全部显示</button>
   <button class="btn" id="labels">位号</button>
 </header>
@@ -112,7 +114,7 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
   </aside>
 </main>
 <footer>
-  <span>滚轮缩放 · 拖动平移 · 双击适应窗口</span>
+  <span>滚轮缩放 · 拖动平移 · 双击适应窗口 · 同构预览可切换</span>
   <span class="spacer"></span>
   <span class="tip" id="coord">—</span>
 </footer>
@@ -133,8 +135,95 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
   };
   const OTHER = '#94a3b8';
 
+  // ================= 同构预览（组1 为基准）=================
+  // 只发生在这份 HTML 里：不改 PCB、不改源 JSON。
+  //   组2~组6：整组替换为组1 的几何（平移对齐各自外框左边界）
+  //   组7/组8：保留自己的直线，只把「两两叠放的小圆」换成组1 的长椭圆（按 X 位置对位）
+  function bbOf(o) {
+    if (o.points && o.points.length) {
+      const xs = o.points.map(p => p[0]), ys = o.points.map(p => p[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
+    return [Math.min(o.x1, o.x2), Math.min(o.y1, o.y2),
+            Math.max(o.x1, o.x2), Math.max(o.y1, o.y2)];
+  }
+  function shiftItem(o, dx) {
+    const c = JSON.parse(JSON.stringify(o));
+    if (c.points) c.points = c.points.map(([x, y]) => [x + dx, y]);
+    else { c.x1 += dx; c.x2 += dx; }
+    return c;
+  }
+  const isCurve = o => !!(o.points && o.points.length >= 12);
+  const SRC_OVERLAY = (D.overlay || []).map(o => JSON.parse(JSON.stringify(o)));
+
+  function anchorX(items) {
+    let m = Infinity;
+    items.forEach(o => {
+      if (isCurve(o)) return;
+      const b = bbOf(o);
+      if (b[1] > 22.6) return;            // 跳过组1 那条伸到 y≈28.2 的杂线
+      m = Math.min(m, b[0]);
+    });
+    return isFinite(m) ? m : Math.min(...items.map(o => bbOf(o)[0]));
+  };
+
+  function buildIso() {
+    const by = {};
+    SRC_OVERLAY.forEach(o => { const k = o.group || ''; (by[k] = by[k] || []).push(o); });
+    if (!by['组1']) return SRC_OVERLAY.slice();
+
+    const g1 = by['组1'];
+    const a1 = anchorX(g1);
+    // 组1 模板：只要在组1 框内、不越到下沿杂线的部分
+    const template = g1.filter(o => {
+      const b = bbOf(o);
+      return b[1] >= 5.9 && b[3] <= 22.6 && b[0] >= a1 - 0.6;
+    });
+
+    const out = [];
+    SRC_OVERLAY.forEach(o => { if (!o.group || o.group === '组1') out.push(o); });
+
+    ['组2', '组3', '组4', '组5', '组6'].forEach(name => {
+      const items = by[name];
+      if (!items) return;
+      const dx = anchorX(items) - a1;
+      template.forEach(o => {
+        const c = shiftItem(o, dx);
+        c.group = name;
+        out.push(c);
+      });
+    });
+
+    const cxs = (arr) => [...new Set(arr.map(v => Math.round(v * 100) / 100))]
+      .sort((a, b) => a - b);
+    const ovals = template.filter(isCurve);
+
+    ['组7', '组8'].forEach(name => {
+      const items = by[name];
+      if (!items) return;
+      items.filter(o => !isCurve(o)).forEach(o => out.push(o));
+      const targets = cxs(items.filter(isCurve).map(o => (bbOf(o)[0] + bbOf(o)[2]) / 2));
+      const ovalCx = cxs(ovals.map(o => (bbOf(o)[0] + bbOf(o)[2]) / 2));
+      targets.forEach((cx, i) => {
+        const srcCx = ovalCx[Math.min(i, ovalCx.length - 1)];
+        const dx = cx - srcCx;
+        ovals.filter(o => Math.abs((bbOf(o)[0] + bbOf(o)[2]) / 2 - srcCx) < 0.25)
+          .forEach(o => {
+            const c = shiftItem(o, dx);
+            c.group = name;
+            out.push(c);
+          });
+      });
+    });
+    return out;
+  }
+
+  const ISO_OVERLAY = buildIso();
+  let overlay = ISO_OVERLAY;
+
   const state = {
     scale: 1, ox: 0, oy: 0,
+    iso: true,
     // 没有器件的板子（如磁芯/绕组工装板）默认只看组外形
     onlyGroups: ((D.component_count ?? 0) === 0),
     labels: false,
@@ -158,17 +247,22 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
   document.getElementById('info').innerHTML = Object.entries(info)
     .map(([k,v]) => `<b>${k}</b><span>${v}</span>`).join('');
   document.getElementById('lines').innerHTML =
-    (D.lines || []).map(s => `<div>${s}</div>`).join('');
+    (D.lines || []).map(s => `<div>${s}</div>`).join('') +
+    '<div>同构预览（默认开）：组2~组6 = 组1；组7/组8 椭圆 = 组1 —— 仅此 HTML，未改 PCB</div>';
   document.getElementById('raw').textContent =
     JSON.stringify(P, null, 1).slice(0, 60000);
 
   // ---- 组统计 / 开关 ----
   const groupEl = document.getElementById('groups');
-  const gcount = D.group_counts || {};
+  function countsOf() {
+    const c = {};
+    overlay.forEach(o => { if (o.group) c[o.group] = (c[o.group] || 0) + 1; });
+    return c;
+  }
   function renderChips() {
     groupEl.innerHTML = '';
     GROUPS.forEach(g => {
-      const n = gcount[g] || 0;
+      const n = countsOf()[g] || 0;
       const el = document.createElement('span');
       el.className = 'chip' + (state.groups[g] ? ' on' : ' off');
       el.innerHTML = `<i class="dot" style="background:${COLORS[g]}"></i>${g} · ${n}`;
@@ -217,7 +311,7 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
   }
   function groupBoxes() {
     const m = {};
-    (D.overlay || []).forEach(o => {
+    overlay.forEach(o => {
       if (!o.group) return;
       const b = boxOf(o);
       const p = m[o.group];
@@ -296,7 +390,7 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
     }
 
     // TopOverlay：分组着色，未归组灰色
-    (D.overlay || []).forEach(o => {
+    overlay.forEach(o => {
       const g = o.group || '';
       if (state.onlyGroups) {
         if (!g || state.groups[g] === false) return;
@@ -386,6 +480,34 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
   window.addEventListener('resize', resize);
 
   document.getElementById('onlyGroups').classList.toggle('primary', state.onlyGroups);
+  const isoBtn = document.getElementById('iso');
+  isoBtn.classList.toggle('primary', state.iso);
+  isoBtn.onclick = () => {
+    state.iso = !state.iso;
+    overlay = state.iso ? ISO_OVERLAY : SRC_OVERLAY;
+    isoBtn.classList.toggle('primary', state.iso);
+    renderChips();
+    draw();
+  };
+
+  document.getElementById('saveJson').onclick = () => {
+    const counts = countsOf();
+    const payload = {
+      format: 'altium-layout-v1',
+      exported_at: new Date().toISOString().slice(0, 19),
+      note: '同构预览：组2~组6 整组取组1；组7/组8 椭圆取组1。仅 HTML 端变换，未改 PCB。',
+      data: Object.assign({}, D, {
+        overlay, overlay_count: overlay.length, group_counts: counts,
+        lines: (D.lines || []).concat(['同构预览：组2~组6 ← 组1，组7/组8 椭圆 ← 组1（HTML 变换）'])
+      }),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (D.board_name || 'layout').replace(/[^\w\-]+/g, '_') + '.iso.json';
+    a.click();
+  };
+
   document.getElementById('fit').onclick = fit;
   document.getElementById('onlyGroups').onclick = () => {
     state.onlyGroups = !state.onlyGroups;
