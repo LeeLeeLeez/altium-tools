@@ -194,25 +194,35 @@ pre{margin:8px 0 0;padding:10px;border-radius:10px;background:#0b1220;color:#cbd
       });
     });
 
-    const cxs = (arr) => [...new Set(arr.map(v => Math.round(v * 100) / 100))]
-      .sort((a, b) => a - b);
-    const ovals = template.filter(isCurve);
+    // 组1 的「芯窗」是一整圈：4 段半圆弧 + 4 条切线（y=6.15/9.80/18.85/22.50），
+    // 少一条线就不闭合。所以搬的时候整圈一起搬，别只搬弧。
+    const arcs = template.filter(isCurve);
+    const cxMin = Math.min(...arcs.map(o => bbOf(o)[0]));
+    const cxMax = Math.max(...arcs.map(o => bbOf(o)[2]));
+    const core = template.filter(o => {
+      const b = bbOf(o);
+      return b[0] >= cxMin - 0.05 && b[2] <= cxMax + 0.05;
+    });
+    const g1CoreCx = (cxMin + cxMax) / 2;
 
     ['组7', '组8'].forEach(name => {
       const items = by[name];
       if (!items) return;
-      items.filter(o => !isCurve(o)).forEach(o => out.push(o));
-      const targets = cxs(items.filter(isCurve).map(o => (bbOf(o)[0] + bbOf(o)[2]) / 2));
-      const ovalCx = cxs(ovals.map(o => (bbOf(o)[0] + bbOf(o)[2]) / 2));
-      targets.forEach((cx, i) => {
-        const srcCx = ovalCx[Math.min(i, ovalCx.length - 1)];
-        const dx = cx - srcCx;
-        ovals.filter(o => Math.abs((bbOf(o)[0] + bbOf(o)[2]) / 2 - srcCx) < 0.25)
-          .forEach(o => {
-            const c = shiftItem(o, dx);
-            c.group = name;
-            out.push(c);
-          });
+      const myArcs = items.filter(isCurve);
+      if (!myArcs.length) { items.forEach(o => out.push(o)); return; }
+      const sx0 = Math.min(...myArcs.map(o => bbOf(o)[0]));
+      const sx1 = Math.max(...myArcs.map(o => bbOf(o)[2]));
+      // 保留外框/内框等，丢掉「两个小圆之间」的横线（它们和新芯窗不匹配）
+      items.filter(o => !isCurve(o)).forEach(o => {
+        const b = bbOf(o);
+        const inside = b[0] >= sx0 - 0.02 && b[2] <= sx1 + 0.02;
+        if (!inside) out.push(o);
+      });
+      const dx = (sx0 + sx1) / 2 - g1CoreCx;
+      core.forEach(o => {
+        const c = shiftItem(o, dx);
+        c.group = name;
+        out.push(c);
       });
     });
     return out;
